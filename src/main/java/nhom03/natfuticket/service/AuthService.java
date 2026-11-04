@@ -1,5 +1,8 @@
 package nhom03.natfuticket.service;
 
+import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.response.LoginResponse;
+import nhom03.natfuticket.dto.response.MeResponse;
 import nhom03.natfuticket.dto.request.RegisterRequest;
 import nhom03.natfuticket.dto.request.VerifyOtpRequest;
 import nhom03.natfuticket.dto.request.ResendOtpRequest;
@@ -13,4 +16,10 @@ public interface AuthService {
     MessageResponse verifyOtp(VerifyOtpRequest request);
 
     OtpResponse resendOtp(ResendOtpRequest request);
+
+    LoginResponse login(LoginRequest request);
+
+    MeResponse me(Long accountId);
+
+    void logout(String refreshToken);
 }

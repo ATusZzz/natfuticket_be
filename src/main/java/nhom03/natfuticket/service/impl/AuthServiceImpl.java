@@ -1,5 +1,13 @@
 package nhom03.natfuticket.service.impl;
 
+import jakarta.persistence.EntityManager;
+import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.response.LoginResponse;
+import nhom03.natfuticket.dto.response.MeResponse;
+import nhom03.natfuticket.entity.RefreshToken;
+import nhom03.natfuticket.repository.RefreshTokenRepository;
+import nhom03.natfuticket.security.JwtService;
+import org.springframework.security.authentication.BadCredentialsException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.dto.request.RegisterRequest;
@@ -40,12 +48,83 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final EmailService emailService;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final JwtService jwtService;
+    private final EntityManager entityManager;
 
     @Value("${app.otp.expiration-seconds:300}")
     private long expirationSeconds;
 
     @Value("${app.otp.resend-seconds:60}")
     private long resendSeconds;
+
+    @Override
+    @Transactional
+    public LoginResponse login(LoginRequest request) {
+        Account account = accountRepository.findByEmailForUpdate(request.email())
+                .orElseThrow(() -> new BadCredentialsException("Email hoặc mật khẩu không chính xác."));
+
+        // Nạp lại sau khi lấy khóa, kể cả khi request đã có Account trong persistence context.
+        entityManager.refresh(account);
+
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72
+                || !passwordEncoder.matches(request.password(), account.getPasswordHash())) {
+            throw new BadCredentialsException("Email hoặc mật khẩu không chính xác.");
+        }
+
+        if (!Boolean.TRUE.equals(account.getIsActive())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đã bị khóa.");
+        }
+
+        if (!Boolean.TRUE.equals(account.getIsEmailVerified())) {
+            OtpResponse otpResponse = resendOtp(new ResendOtpRequest(account.getEmail()));
+            return new LoginResponse(null, null, otpResponse);
+        }
+
+        long sessionVersion = account.getSessionVersion() + 1;
+        account.setSessionVersion(sessionVersion);
+        accountRepository.save(account);
+        refreshTokenRepository.deleteAllByAccountId(account.getAccountId());
+
+        String accessToken = jwtService.generateAccessToken(
+                account.getAccountId(), account.getEmail(), account.getRole(), sessionVersion);
+        String refreshToken = jwtService.generateRefreshToken(
+                account.getAccountId(), account.getEmail(), account.getRole(), sessionVersion);
+
+        RefreshToken token = new RefreshToken();
+        token.setRefreshToken(refreshToken);
+        token.setAccount(account);
+        token.setExpiryDate(jwtService.extractClaims(refreshToken, false).getExpiration().toInstant());
+        refreshTokenRepository.save(token);
+
+        return new LoginResponse(accessToken, refreshToken, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MeResponse me(Long accountId) {
+        return accountRepository.findMeByAccountId(accountId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không còn hợp lệ."));
+    }
+
+    @Override
+    @Transactional
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) return;
+
+        RefreshToken token = refreshTokenRepository.findByRefreshToken(refreshToken).orElse(null);
+        if (token == null) return;
+
+        Account account = accountRepository.findByIdForUpdate(token.getAccount().getAccountId()).orElse(null);
+        // Phiên cũ đăng xuất không được thu hồi phiên mới vừa đăng nhập ở nơi khác.
+        if (account == null || refreshTokenRepository.findByRefreshToken(refreshToken).isEmpty()) return;
+
+        entityManager.refresh(account);
+        account.setSessionVersion(account.getSessionVersion() + 1);
+        accountRepository.save(account);
+        refreshTokenRepository.deleteAllByAccountId(account.getAccountId());
+    }
 
     @Override
     @Transactional

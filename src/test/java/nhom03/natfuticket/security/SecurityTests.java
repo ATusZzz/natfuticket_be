@@ -130,6 +130,47 @@ class SecurityTests {
     }
 
     @Test
+    void realLoginIsPublicButRequiresCsrfAndUsesCredentialPayload() throws Exception {
+        var auth = context.getBean(AuthService.class);
+        when(auth.login(any(nhom03.natfuticket.dto.request.LoginRequest.class)))
+                .thenReturn(new nhom03.natfuticket.dto.response.LoginResponse(accessToken(), refreshToken(), null));
+        Cookie csrf = csrfCookie();
+        mvc.perform(post("/api/auth/login").cookie(csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json")
+                        .content("{\"email\":\"customer4@natfu.test\",\"password\":\"Natfu@123\"}"))
+                .andExpect(status().isOk()).andExpect(cookie().httpOnly("access_token", true))
+                .andExpect(cookie().path("refresh_token", "/api/auth"));
+    }
+
+    @Test
+    void meRequiresValidCurrentSessionAndUsesPrincipalAccountId() throws Exception {
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        when(context.getBean(AuthService.class).me(4L)).thenReturn(
+                new nhom03.natfuticket.dto.response.MeResponse(
+                        4L, 4L, account.getEmail(), account.getRole(), "Member", null, null));
+        mvc.perform(get("/api/auth/me").cookie(accessCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accountId").value(4));
+        account.setSessionVersion(7L);
+        String stale = jwt.generateAccessToken(4L, account.getEmail(), account.getRole(), 6L);
+        mvc.perform(get("/api/auth/me").cookie(new Cookie("access_token", stale)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutWorksWithExpiredAccessAndClearsScopedCookiesButStillRequiresCsrf() throws Exception {
+        mvc.perform(post("/api/auth/logout")).andExpect(status().isForbidden());
+        Cookie csrf = csrfCookie();
+        mvc.perform(post("/api/auth/logout").cookie(csrf,
+                                new Cookie("access_token", "expired"), new Cookie("refresh_token", "raw-refresh"))
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent()).andExpect(cookie().maxAge("access_token", 0))
+                .andExpect(cookie().path("refresh_token", "/api/auth"))
+                .andExpect(cookie().maxAge("refresh_token", 0));
+        verify(context.getBean(AuthService.class)).logout("raw-refresh");
+    }
+
+    @Test
     void registrationEndpointIsPublicAndAcceptsCookieCsrfHeader() throws Exception {
         AuthService authService = context.getBean(AuthService.class);
         Instant issuedAt = Instant.now();
@@ -521,7 +562,7 @@ class SecurityTests {
     void publicAuthenticationRoutesStillRequireCsrf() throws Exception {
         mvc.perform(post("/api/auth/login")).andExpect(status().isForbidden());
         Cookie csrf = csrfCookie();
-        for (String route : List.of("/api/auth/login", "/api/auth/refresh")) {
+        for (String route : List.of("/api/auth/refresh")) {
             mvc.perform(post(route).cookie(csrf, new Cookie("access_token", "expired-token"))
                             .header("X-XSRF-TOKEN", csrf.getValue()))
                     .andExpect(status().isOk());
@@ -620,7 +661,8 @@ class SecurityTests {
 
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @Import({SecurityConfig.class, JwtService.class, CustomerUserDetailsService.class, AuthController.class})
+    @Import({SecurityConfig.class, JwtService.class, CustomerUserDetailsService.class, AuthController.class,
+            nhom03.natfuticket.service.impl.CookieServiceImpl.class})
     static class TestConfiguration {
 
         @Bean
@@ -649,7 +691,7 @@ class SecurityTests {
     @RestController
     static class TestEndpoints {
 
-        @PostMapping({"/api/auth/login", "/api/auth/refresh", "/api/private/change"})
+        @PostMapping({"/api/auth/refresh", "/api/private/change"})
         Map<String, Boolean> change() {
             return Map.of("ok", true);
         }
