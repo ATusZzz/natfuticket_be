@@ -3,6 +3,9 @@ package nhom03.natfuticket.service;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.request.ForgotPasswordRequest;
+import nhom03.natfuticket.dto.request.ResetPasswordRequest;
+import nhom03.natfuticket.enums.OtpPurposeEnum;
 import nhom03.natfuticket.dto.response.LoginResponse;
 import nhom03.natfuticket.repository.AccountRepository;
 import nhom03.natfuticket.security.JwtService;
@@ -24,10 +27,13 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import javax.sql.DataSource;
 import java.util.Properties;
 import java.util.Set;
+import java.util.UUID;
+import java.time.Duration;
 import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
 
 // Chỉ chạy khi bật rõ ràng; luôn dùng cụm PostgreSQL test riêng trên loopback.
 @EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
@@ -120,6 +126,85 @@ class LoginDatabaseTests {
         }
     }
 
+    @Test
+    void passwordResetCommitsNewHashAndRevokesPreviousSession() {
+        String address = "reset-success-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));
+        allowPasswordReset();
+        auth.forgotPassword(new ForgotPasswordRequest(address));
+        verify(context.getBean(EmailService.class)).sendPasswordResetOtp(eq(address), eq("012345"));
+        assertTrue(context.getBean(PasswordEncoder.class).matches("Natfu@123",
+                jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id)));
+        assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE account_id=?", Integer.class, id));
+        auth.resetPassword(new ResetPasswordRequest(address, "012345", "NewPassword123", "NewPassword123"));
+        String hash = jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id);
+        PasswordEncoder encoder = context.getBean(PasswordEncoder.class);
+        assertTrue(encoder.matches("NewPassword123", hash));
+        assertFalse(encoder.matches("Natfu@123", hash));
+        assertEquals(2L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE account_id=?", Integer.class, id));
+        assertEquals(1L, jwt.extractClaims(previous.accessToken(), true).get("sessionVersion", Long.class));
+        LoginResponse next = auth.login(new LoginRequest(address, "NewPassword123"));
+        assertEquals(3L, jwt.extractClaims(next.accessToken(), true).get("sessionVersion", Long.class));
+    }
+
+    @Test
+    void otpMailFailurePreservesRealPasswordVersionAndPreviousSession() {
+        String address = "reset-fail-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));
+        String previousHash = jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id);
+        allowPasswordReset();
+        doThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Test SMTP failure"))
+                .when(context.getBean(EmailService.class)).sendPasswordResetOtp(eq(address), anyString());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> auth.forgotPassword(new ForgotPasswordRequest(address)));
+        assertEquals(previousHash, jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id));
+        assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+        assertEquals(previous.refreshToken(), jdbc.queryForObject(
+                "SELECT refresh_token FROM refresh_tokens WHERE account_id=?", String.class, id));
+    }
+
+    private long createResetAccount(String address) {
+        String hash = context.getBean(PasswordEncoder.class).encode("Natfu@123");
+        long id = jdbc.queryForObject("""
+                INSERT INTO accounts (email, password_hash, role, is_email_verified)
+                VALUES (?, ?, 'CUSTOMER', true) RETURNING account_id
+                """, Long.class, address, hash);
+        jdbc.update("INSERT INTO users (account_id, full_name) VALUES (?, ?)", id, "Password reset test");
+        return id;
+    }
+
+    private void allowPasswordReset() {
+        OtpService otp = context.getBean(OtpService.class);
+        when(otp.generateOtp()).thenReturn("012345");
+        when(otp.verifyOtp(anyString(), eq("012345"), eq(OtpPurposeEnum.RESET_PASSWORD))).thenReturn(true);
+    }
+
+    @Test
+    void databaseFailureDuringResetPreservesPasswordVersionTokensAndOtp() {
+        String address = "reset-db-fail-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));
+        allowPasswordReset();
+        String hash = jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id);
+        jdbc.execute("ALTER TABLE accounts ADD CONSTRAINT test_reject_reset CHECK (session_version < 2) NOT VALID");
+        try {
+            assertThrows(RuntimeException.class, () -> auth.resetPassword(
+                    new ResetPasswordRequest(address, "012345", "NewPassword123", "NewPassword123")));
+            assertEquals(hash, jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id));
+            assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+            assertEquals(previous.refreshToken(), jdbc.queryForObject(
+                    "SELECT refresh_token FROM refresh_tokens WHERE account_id=?", String.class, id));
+            verify(context.getBean(OtpService.class), never()).deleteOtp(address, OtpPurposeEnum.RESET_PASSWORD);
+        } finally {
+            jdbc.execute("ALTER TABLE accounts DROP CONSTRAINT test_reject_reset");
+        }
+    }
+
     private long version() {
         return jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=4", Long.class);
     }
@@ -168,5 +253,10 @@ class LoginDatabaseTests {
 
         @Bean
         EmailService emailService() { return mock(EmailService.class); }
+
+        @Bean
+        org.springframework.data.redis.core.StringRedisTemplate redisTemplate() {
+            return mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+        }
     }
 }

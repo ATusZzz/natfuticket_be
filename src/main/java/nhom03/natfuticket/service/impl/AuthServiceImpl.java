@@ -2,6 +2,9 @@ package nhom03.natfuticket.service.impl;
 
 import jakarta.persistence.EntityManager;
 import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.request.ForgotPasswordRequest;
+import nhom03.natfuticket.dto.request.ResetPasswordRequest;
+import nhom03.natfuticket.enums.OtpPurposeEnum;
 import nhom03.natfuticket.dto.response.LoginResponse;
 import nhom03.natfuticket.dto.response.MeResponse;
 import nhom03.natfuticket.entity.RefreshToken;
@@ -57,6 +60,96 @@ public class AuthServiceImpl implements AuthService {
 
     @Value("${app.otp.resend-seconds:60}")
     private long resendSeconds;
+
+    @Value("${app.password-reset.resend-seconds:300}")
+    private long passwordResetResendSeconds;
+
+    @Override
+    @Transactional
+    public OtpResponse forgotPassword(ForgotPasswordRequest request) {
+        String email = request.email();
+        Account account = findAccountForPasswordReset(email);
+        String otp = otpService.generateOtp();
+        Instant issuedAt = Instant.now();
+        otpService.saveOtp(email, otp, OtpPurposeEnum.RESET_PASSWORD);
+
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int completionStatus) {
+                        if (completionStatus == STATUS_ROLLED_BACK) {
+                            deletePasswordResetOtp(email);
+                        }
+                    }
+                }
+        );
+
+        emailService.sendPasswordResetOtp(account.getEmail(), otp);
+        return new OtpResponse(
+                "Mã OTP đặt lại mật khẩu đã được gửi đến email của bạn.",
+                email,
+                issuedAt.plusSeconds(expirationSeconds),
+                issuedAt.plusSeconds(passwordResetResendSeconds)
+        );
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse resetPassword(ResetPasswordRequest request) {
+        String email = request.email();
+        if (!request.password().equals(request.confirmation())) {
+            throw new IllegalArgumentException("Mật khẩu xác nhận không khớp.");
+        }
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Mật khẩu không được vượt quá 72 byte UTF-8.");
+        }
+
+        Account account = findAccountForPasswordReset(email);
+        if (!otpService.verifyOtp(email, request.otp(), OtpPurposeEnum.RESET_PASSWORD)) {
+            throw new IllegalArgumentException("Mã OTP không chính xác.");
+        }
+
+        account.setPasswordHash(passwordEncoder.encode(request.password()));
+        account.setSessionVersion(account.getSessionVersion() + 1);
+        accountRepository.saveAndFlush(account);
+        refreshTokenRepository.deleteAllByAccountId(account.getAccountId());
+
+        // Chỉ xóa OTP khi toàn bộ transaction DB đã commit thành công.
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        deletePasswordResetOtp(email);
+                    }
+                }
+        );
+        return new MessageResponse("Đặt lại mật khẩu thành công. Vui lòng đăng nhập.");
+    }
+
+    private Account findAccountForPasswordReset(String email) {
+        Account account = accountRepository.findByEmailForUpdate(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Email chưa được đăng ký."));
+        if (!Boolean.TRUE.equals(account.getIsActive())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đã bị khóa.");
+        }
+        if (!Boolean.TRUE.equals(account.getIsEmailVerified())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Email chưa được xác thực. Vui lòng xác thực tài khoản "
+                            + "trước khi yêu cầu cấp lại mật khẩu."
+            );
+        }
+        return account;
+    }
+
+    private void deletePasswordResetOtp(String email) {
+        try {
+            otpService.deleteOtp(email, OtpPurposeEnum.RESET_PASSWORD);
+        } catch (DataAccessException ex) {
+            log.warn("Không thể xóa OTP đặt lại mật khẩu: {}", ex.getClass().getSimpleName());
+        }
+    }
 
     @Override
     @Transactional

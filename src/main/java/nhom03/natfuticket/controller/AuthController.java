@@ -3,6 +3,8 @@ package nhom03.natfuticket.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.request.ForgotPasswordRequest;
+import nhom03.natfuticket.dto.request.ResetPasswordRequest;
 import nhom03.natfuticket.dto.response.LoginResponse;
 import nhom03.natfuticket.dto.response.MeResponse;
 import nhom03.natfuticket.security.CustomerUserDetails;
@@ -35,6 +37,22 @@ public class AuthController {
     private final AuthService authService;
     private final CookieService cookieService;
     private final JwtService jwtService;
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<OtpResponse> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request
+    ) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(authService.forgotPassword(request));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<MessageResponse> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request
+    ) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(authService.resetPassword(request));
+    }
 
     @GetMapping("/csrf")
     public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
