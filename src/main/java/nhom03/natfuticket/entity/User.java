@@ -49,8 +49,9 @@ public class User {
     @Column(name = "phone", nullable = true, length = 20)
     private String phone;
 
-    @Column(name = "avatar_url", nullable = true, length = 1024)
-    private String avatarUrl;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "avatar_image_id", unique = true)
+    private Image avatar;
 
     @Column(name = "date_of_birth", nullable = true)
     private LocalDate dateOfBirth;

@@ -1,5 +1,15 @@
 package nhom03.natfuticket.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.response.LoginResponse;
+import nhom03.natfuticket.dto.response.MeResponse;
+import nhom03.natfuticket.security.CustomerUserDetails;
+import nhom03.natfuticket.security.JwtService;
+import nhom03.natfuticket.service.CookieService;
+import org.springframework.http.CacheControl;
+import org.springframework.security.core.Authentication;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nhom03.natfuticket.dto.request.RegisterRequest;
@@ -23,6 +33,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final CookieService cookieService;
+    private final JwtService jwtService;
 
     @GetMapping("/csrf")
     public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
@@ -52,5 +64,36 @@ public class AuthController {
             @Valid @RequestBody ResendOtpRequest request
     ) {
         return ResponseEntity.ok(authService.resendOtp(request));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<?> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletResponse response
+    ) {
+        LoginResponse result = authService.login(request);
+        if (result.otpResponse() != null) {
+            return ResponseEntity.status(HttpStatus.ACCEPTED)
+                    .cacheControl(CacheControl.noStore())
+                    .body(result.otpResponse());
+        }
+
+        cookieService.addTokenCookies(response, result.accessToken(), result.refreshToken());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new MessageResponse("Đăng nhập thành công."));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<MeResponse> me(Authentication authentication) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(authService.me(((CustomerUserDetails) authentication.getPrincipal())
+                        .getAccount().getAccountId()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+        authService.logout(jwtService.getTokenFromCookie(request, "refresh_token"));
+        cookieService.deleteTokenCookies(response);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

@@ -81,11 +81,20 @@ class RegistrationTests {
         transactions = new TestTransactionManager();
 
         context = new AnnotationConfigApplicationContext();
+        org.springframework.test.context.support.TestPropertySourceUtils.addInlinedPropertiesToEnvironment(context,
+                "app.jwt.access-token-expiration-ms=900000",
+                "app.jwt.refresh-token-expiration-ms=604800000");
         context.registerBean(AccountRepository.class, () -> accounts);
         context.registerBean(UserRepository.class, () -> users);
         context.registerBean(OtpService.class, () -> otp);
         context.registerBean(EmailService.class, () -> email);
         context.registerBean(PasswordEncoder.class, () -> encoder);
+        context.registerBean(nhom03.natfuticket.repository.RefreshTokenRepository.class,
+                () -> mock(nhom03.natfuticket.repository.RefreshTokenRepository.class));
+        context.registerBean(nhom03.natfuticket.security.JwtService.class,
+                () -> mock(nhom03.natfuticket.security.JwtService.class));
+        context.registerBean(jakarta.persistence.EntityManager.class,
+                () -> mock(jakarta.persistence.EntityManager.class));
         context.registerBean("transactionManager", TestTransactionManager.class, () -> transactions);
         context.register(TransactionConfiguration.class, AuthServiceImpl.class);
         context.refresh();
@@ -101,7 +110,8 @@ class RegistrationTests {
 
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth))
+        mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, mock(CookieService.class),
+                        context.getBean(nhom03.natfuticket.security.JwtService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();
