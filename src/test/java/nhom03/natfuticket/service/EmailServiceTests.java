@@ -58,4 +58,29 @@ class EmailServiceTests {
         assertSame(failure, result.getCause());
         assertFalse(result.getReason().contains("private-smtp-details"));
     }
+
+    @Test
+    void sendsPasswordResetOtpOnlyToRequestedEmailUsingConfiguredSender() {
+        emailService.sendPasswordResetOtp("customer@natfu.test", "654321");
+        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+        assertEquals("sender@natfu.test", captor.getValue().getFrom());
+        assertArrayEquals(new String[]{"customer@natfu.test"}, captor.getValue().getTo());
+        assertEquals("[NATFU Ticket] Mã OTP đặt lại mật khẩu", captor.getValue().getSubject());
+        assertTrue(captor.getValue().getText().contains("654321"));
+        assertTrue(captor.getValue().getText().contains("Mã OTP"));
+        assertTrue(captor.getValue().getText().contains("chưa bị thay đổi"));
+    }
+
+    @Test
+    void resetMailFailureReturns503WithoutExposingSmtpDetailsOrPassword() {
+        doThrow(new MailSendException("private-smtp-details 654321"))
+                .when(mailSender).send(any(SimpleMailMessage.class));
+        ResponseStatusException result = assertThrows(ResponseStatusException.class,
+                () -> emailService.sendPasswordResetOtp("customer@natfu.test", "654321"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, result.getStatusCode());
+        assertEquals("Chưa thể gửi email OTP. Vui lòng thử lại sau.", result.getReason());
+        assertFalse(result.getReason().contains("private-smtp-details"));
+        assertFalse(result.getReason().contains("654321"));
+    }
 }

@@ -89,6 +89,8 @@ class RegistrationTests {
         context.registerBean(OtpService.class, () -> otp);
         context.registerBean(EmailService.class, () -> email);
         context.registerBean(PasswordEncoder.class, () -> encoder);
+        context.registerBean(org.springframework.data.redis.core.StringRedisTemplate.class,
+                () -> mock(org.springframework.data.redis.core.StringRedisTemplate.class));
         context.registerBean(nhom03.natfuticket.repository.RefreshTokenRepository.class,
                 () -> mock(nhom03.natfuticket.repository.RefreshTokenRepository.class));
         context.registerBean(nhom03.natfuticket.security.JwtService.class,

@@ -1,6 +1,7 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import nhom03.natfuticket.enums.OtpPurposeEnum;
 import nhom03.natfuticket.service.OtpService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -27,6 +28,9 @@ public class OtpServiceImpl implements OtpService {
     @Value("${app.otp.resend-seconds:60}")
     private long resendSeconds;
 
+    @Value("${app.password-reset.resend-seconds:300}")
+    private long passwordResetResendSeconds;
+
     @Value("${app.otp.max-attempts:5}")
     private int maxAttempts;
 
@@ -41,26 +45,35 @@ public class OtpServiceImpl implements OtpService {
 
     @Override
     public void saveOtp(String email, String otp) {
+        saveOtp(email, otp, OtpPurposeEnum.REGISTER);
+    }
+
+    @Override
+    public void saveOtp(String email, String otp, OtpPurposeEnum purpose) {
         if (otp == null || !otp.matches("[0-9]{6}")) {
             throw new IllegalArgumentException(
                     "OTP phải gồm đúng 6 chữ số."
             );
         }
 
-        String key = otpKey(email);
+        String key = otpKey(email, purpose);
+        long cooldownSeconds = purpose == OtpPurposeEnum.RESET_PASSWORD
+                ? passwordResetResendSeconds : resendSeconds;
 
         // Chỉ cho phép gửi lại khi key cooldown đã hết hạn.
         Boolean allowed = redisTemplate.opsForValue().setIfAbsent(
                 key + ":cooldown",
                 "1",
-                Duration.ofSeconds(resendSeconds)
+                Duration.ofSeconds(cooldownSeconds)
         );
 
         if (!Boolean.TRUE.equals(allowed)) {
             throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
-                    "Vui lòng chờ đủ %d giây kể từ lần gửi trước."
-                            .formatted(resendSeconds)
+                    purpose == OtpPurposeEnum.RESET_PASSWORD
+                            ? "Bạn vừa yêu cầu mã OTP. Vui lòng chờ trước khi gửi lại."
+                            : "Vui lòng chờ đủ %d giây kể từ lần gửi trước."
+                                    .formatted(cooldownSeconds)
             );
         }
 
@@ -77,7 +90,12 @@ public class OtpServiceImpl implements OtpService {
 
     @Override
     public boolean verifyOtp(String email, String otp) {
-        String key = otpKey(email);
+        return verifyOtp(email, otp, OtpPurposeEnum.REGISTER);
+    }
+
+    @Override
+    public boolean verifyOtp(String email, String otp, OtpPurposeEnum purpose) {
+        String key = otpKey(email, purpose);
         String attemptsKey = key + ":attempts";
         String savedAttempts = redisTemplate.opsForValue().get(attemptsKey);
 
@@ -88,9 +106,10 @@ public class OtpServiceImpl implements OtpService {
         String savedOtp = redisTemplate.opsForValue().get(key);
 
         if (savedOtp == null) {
-            throw new IllegalArgumentException(
-                    "Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới."
-            );
+            String message = purpose == OtpPurposeEnum.RESET_PASSWORD
+                    ? "Mã OTP không còn hiệu lực. Vui lòng yêu cầu mã mới."
+                    : "Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới.";
+            throw new IllegalArgumentException(message);
         }
 
         if (savedOtp.equals(otp)) {
@@ -127,7 +146,12 @@ public class OtpServiceImpl implements OtpService {
 
     @Override
     public void deleteOtp(String email) {
-        String key = otpKey(email);
+        deleteOtp(email, OtpPurposeEnum.REGISTER);
+    }
+
+    @Override
+    public void deleteOtp(String email, OtpPurposeEnum purpose) {
+        String key = otpKey(email, purpose);
 
         redisTemplate.delete(List.of(
                 key,
@@ -137,14 +161,17 @@ public class OtpServiceImpl implements OtpService {
         // Giữ cooldown để vẫn phải chờ đủ thời gian gửi lại.
     }
 
-    private String otpKey(String email) {
+    private String otpKey(String email, OtpPurposeEnum purpose) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException(
                     "Email không được để trống."
             );
         }
 
-        return "register:otp:"
-                + email.strip().toLowerCase(Locale.ROOT);
+        String prefix = switch (purpose) {
+            case REGISTER -> "register:otp:";
+            case RESET_PASSWORD -> "password-reset:otp:";
+        };
+        return prefix + email.strip().toLowerCase(Locale.ROOT);
     }
 }

@@ -144,6 +144,43 @@ class SecurityTests {
     }
 
     @Test
+    void forgotPasswordIsPublicWithExpiredAccessButStillRequiresCsrf() throws Exception {
+        mvc.perform(post("/api/auth/forgot-password").contentType("application/json")
+                        .content("{\"email\":\"customer4@natfu.test\"}"))
+                .andExpect(status().isForbidden());
+        var auth = context.getBean(AuthService.class);
+        when(auth.forgotPassword(any(nhom03.natfuticket.dto.request.ForgotPasswordRequest.class)))
+                .thenReturn(new OtpResponse("Đã gửi OTP.", "customer4@natfu.test",
+                        Instant.now().plusSeconds(300), Instant.now().plusSeconds(300)));
+        Cookie csrf = csrfCookie();
+        mvc.perform(post("/api/auth/forgot-password").cookie(csrf, new Cookie("access_token", "expired"))
+                        .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json")
+                        .content("{\"email\":\"customer4@natfu.test\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.message").exists())
+                .andExpect(cookie().doesNotExist("access_token"))
+                .andExpect(cookie().doesNotExist("refresh_token"));
+        verify(auth).forgotPassword(new nhom03.natfuticket.dto.request.ForgotPasswordRequest("customer4@natfu.test"));
+    }
+
+    @Test
+    void resetPasswordIsPublicWithExpiredAccessButStillRequiresCsrf() throws Exception {
+        String json = "{\"email\":\"customer4@natfu.test\",\"otp\":\"012345\","
+                + "\"password\":\"NewPassword123\",\"confirmation\":\"NewPassword123\"}";
+        mvc.perform(post("/api/auth/reset-password").contentType("application/json").content(json))
+                .andExpect(status().isForbidden());
+        var auth = context.getBean(AuthService.class);
+        when(auth.resetPassword(any(nhom03.natfuticket.dto.request.ResetPasswordRequest.class)))
+                .thenReturn(new MessageResponse("Đặt lại mật khẩu thành công. Vui lòng đăng nhập."));
+        Cookie csrf = csrfCookie();
+        mvc.perform(post("/api/auth/reset-password").cookie(csrf, new Cookie("access_token", "expired"))
+                        .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json").content(json))
+                .andExpect(status().isOk()).andExpect(cookie().doesNotExist("access_token"))
+                .andExpect(cookie().doesNotExist("refresh_token"));
+        verify(auth).resetPassword(new nhom03.natfuticket.dto.request.ResetPasswordRequest(
+                "customer4@natfu.test", "012345", "NewPassword123", "NewPassword123"));
+    }
+
+    @Test
     void meRequiresValidCurrentSessionAndUsesPrincipalAccountId() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         when(context.getBean(AuthService.class).me(4L)).thenReturn(

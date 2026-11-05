@@ -91,6 +91,8 @@ class LoginTests {
         context.registerBean(EmailService.class, () -> email);
         context.registerBean(EntityManager.class, () -> entityManager);
         context.registerBean(PasswordEncoder.class, () -> encoder);
+        context.registerBean(org.springframework.data.redis.core.StringRedisTemplate.class,
+                () -> mock(org.springframework.data.redis.core.StringRedisTemplate.class));
         context.registerBean("transactionManager", RegistrationTests.TestTransactionManager.class,
                 () -> transactions);
         context.register(RegistrationTests.TransactionConfiguration.class,

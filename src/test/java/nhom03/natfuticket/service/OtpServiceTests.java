@@ -1,6 +1,7 @@
 package nhom03.natfuticket.service;
 
 import nhom03.natfuticket.service.impl.OtpServiceImpl;
+import nhom03.natfuticket.enums.OtpPurposeEnum;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -80,7 +81,30 @@ class OtpServiceTests {
         service = new OtpServiceImpl(redis);
         ReflectionTestUtils.setField(service, "expirationSeconds", 300L);
         ReflectionTestUtils.setField(service, "resendSeconds", 60L);
+        ReflectionTestUtils.setField(service, "passwordResetResendSeconds", 300L);
         ReflectionTestUtils.setField(service, "maxAttempts", 5);
+    }
+
+    @Test
+    void resetOtpIsIsolatedFromRegistrationAndUses300SecondCooldown() {
+        service.saveOtp(EMAIL, "111111");
+        service.saveOtp(EMAIL, "222222", OtpPurposeEnum.RESET_PASSWORD);
+        assertFalse(service.verifyOtp(EMAIL, "111111", OtpPurposeEnum.RESET_PASSWORD));
+        assertTrue(service.verifyOtp(EMAIL, "222222", OtpPurposeEnum.RESET_PASSWORD));
+        now = 60;
+        service.saveOtp(EMAIL, "333333");
+        assertThrows(ResponseStatusException.class,
+                () -> service.saveOtp(EMAIL, "444444", OtpPurposeEnum.RESET_PASSWORD));
+        now = 299;
+        assertThrows(ResponseStatusException.class,
+                () -> service.saveOtp(EMAIL, "444444", OtpPurposeEnum.RESET_PASSWORD));
+        now = 300;
+        service.saveOtp(EMAIL, "444444", OtpPurposeEnum.RESET_PASSWORD);
+        service.deleteOtp(EMAIL, OtpPurposeEnum.RESET_PASSWORD);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.verifyOtp(EMAIL, "444444", OtpPurposeEnum.RESET_PASSWORD));
+        assertThrows(ResponseStatusException.class,
+                () -> service.saveOtp(EMAIL, "555555", OtpPurposeEnum.RESET_PASSWORD));
     }
 
     @Test
