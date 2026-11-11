@@ -1,0 +1,115 @@
+package nhom03.natfuticket.service;
+
+import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.ImageTypeEnum;
+import nhom03.natfuticket.enums.ShowStatusEnum;
+import nhom03.natfuticket.repository.EventRepository;
+import nhom03.natfuticket.service.impl.EventDetailServiceImpl;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class EventDetailServiceTests {
+    private final EventRepository repository = mock(EventRepository.class);
+    private final EventDetailService service = new EventDetailServiceImpl(repository);
+    private final List<EventStatusEnum> statuses = List.of(EventStatusEnum.PUBLISHED, EventStatusEnum.COMPLETED);
+
+    @Test
+    void returns404BeforeReadingShowsOrImagesWhenEventIsNotPublic() {
+        when(repository.findDetailBySlug("missing", statuses)).thenReturn(Optional.empty());
+        var error = assertThrows(ResponseStatusException.class, () -> service.getDetail("missing"));
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+        assertEquals("Không tìm thấy sự kiện.", error.getReason());
+        verify(repository).findDetailBySlug("missing", statuses);
+        verifyNoMoreInteractions(repository);
+    }
+
+    @Test
+    void groupsTicketsByShowAndPreservesQueryOrderInsteadOfSortingById() {
+        mockEvent();
+        var rows = List.of(
+                ticket(30L, 5L, 100, 20), ticket(30L, 6L, 50, 50), ticket(10L, 7L, 300, 0)
+        );
+        when(repository.findDetailShows(1L, ShowStatusEnum.CANCELLED)).thenReturn(rows);
+        var response = service.getDetail("concert");
+        assertEquals(List.of(30L, 10L), response.shows().stream().map(s -> s.id()).toList());
+        assertEquals(List.of(5L, 6L), response.shows().getFirst().ticketTypes().stream().map(t -> t.id()).toList());
+        assertEquals(80, response.shows().getFirst().ticketTypes().getFirst().remainingQuantity());
+        assertEquals(0, response.shows().getFirst().ticketTypes().get(1).remainingQuantity());
+        assertEquals(7L, response.shows().get(1).ticketTypes().getFirst().id());
+    }
+
+    @Test
+    void retainsShowsWithoutTicketTypesAndAllowsMissingAvatar() {
+        mockEvent();
+        var show = mock(EventRepository.ShowTicketRow.class);
+        when(show.getShowId()).thenReturn(9L);
+        when(show.getTicketTypeId()).thenReturn(null);
+        when(repository.findDetailShows(1L, ShowStatusEnum.CANCELLED)).thenReturn(List.of(show));
+        var response = service.getDetail("concert");
+        assertEquals(1, response.shows().size());
+        assertTrue(response.shows().getFirst().ticketTypes().isEmpty());
+        assertNull(response.organizer().avatarUrl());
+    }
+
+    @Test
+    void returnsMetadataAndImagesWhenThereAreNoVisibleShows() {
+        mockEvent();
+        var image = mock(EventRepository.ImageRow.class);
+        when(image.getId()).thenReturn(3L);
+        when(image.getUrl()).thenReturn("https://res.cloudinary.com/demo/image/upload/sample.jpg");
+        when(image.getType()).thenReturn(ImageTypeEnum.GALLERY);
+        when(repository.findDetailImages(1L, List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION))).thenReturn(List.of(image));
+        var response = service.getDetail("concert");
+        assertEquals("Concert", response.title());
+        assertEquals(EventStatusEnum.PUBLISHED, response.status());
+        assertTrue(response.shows().isEmpty());
+        assertEquals(ImageTypeEnum.GALLERY, response.images().getFirst().type());
+        verify(repository).findDetailImages(1L, List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION));
+    }
+
+    private EventRepository.EventDetailRow mockEvent() {
+        var event = mock(EventRepository.EventDetailRow.class);
+        when(event.getId()).thenReturn(1L);
+        when(event.getDescriptionImageId()).thenReturn(null);
+        when(event.getTitle()).thenReturn("Concert");
+        when(event.getStatus()).thenReturn(EventStatusEnum.PUBLISHED);
+        when(repository.findDetailBySlug("concert", statuses)).thenReturn(Optional.of(event));
+        when(repository.findDetailShows(1L, ShowStatusEnum.CANCELLED)).thenReturn(List.of());
+        when(repository.findDetailImages(1L, List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION))).thenReturn(List.of());
+        return event;
+    }
+
+    @Test
+    void mapsOneIntroductionImageSeparatelyFromOtherImages() {
+        var event = mockEvent();
+        when(event.getDescriptionImageId()).thenReturn(22L);
+        when(event.getDescriptionImageUrl()).thenReturn("https://res.cloudinary.com/demo/image/upload/sample.jpg");
+        when(event.getDescriptionImageType()).thenReturn(ImageTypeEnum.INTRODUCTION);
+
+        var response = service.getDetail("concert");
+
+        assertEquals(22L, response.description().id());
+        assertEquals(ImageTypeEnum.INTRODUCTION, response.description().type());
+        assertTrue(response.images().isEmpty());
+        verify(repository).findDetailImages(1L, List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION));
+    }
+
+    private EventRepository.ShowTicketRow ticket(Long showId, Long ticketId, int total, int sold) {
+        var row = mock(EventRepository.ShowTicketRow.class);
+        when(row.getShowId()).thenReturn(showId);
+        when(row.getTicketTypeId()).thenReturn(ticketId);
+        when(row.getPrice()).thenReturn(BigDecimal.ZERO);
+        when(row.getTotalQuantity()).thenReturn(total);
+        when(row.getSoldQuantity()).thenReturn(sold);
+        when(row.getMaxPerOrder()).thenReturn(4);
+        return row;
+    }
+}

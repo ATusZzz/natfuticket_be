@@ -1,6 +1,9 @@
 package nhom03.natfuticket.repository;
 
 import nhom03.natfuticket.entity.Event;
+import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.ImageTypeEnum;
+import nhom03.natfuticket.enums.ShowStatusEnum;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +12,9 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 
 public interface EventRepository extends JpaRepository<Event, Long> {
 
@@ -95,6 +101,107 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("untilTime") Instant untilTime,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT e.eventId AS id, e.slug AS slug, e.title AS title,
+                   intro.imageId AS descriptionImageId,
+                   intro.imageUrl AS descriptionImageUrl,
+                   intro.type AS descriptionImageType, e.thumbnailUrl AS thumbnailUrl,
+                   e.startDate AS startDate, e.endDate AS endDate, e.status AS status,
+                   c.categoryId AS categoryId, c.slug AS categorySlug, c.name AS categoryName,
+                   o.userId AS organizerId, o.fullName AS organizerName,
+                   avatar.imageUrl AS organizerAvatarUrl
+            FROM Event e
+            JOIN e.category c
+            JOIN e.organizer o
+            LEFT JOIN o.avatar avatar
+            LEFT JOIN e.description intro
+            WHERE e.slug = :slug AND e.status IN :statuses
+            """)
+    Optional<EventDetailRow> findDetailBySlug(
+            @Param("slug") String slug,
+            @Param("statuses") Collection<EventStatusEnum> statuses
+    );
+
+    @Query("""
+            SELECT s.showId AS showId, s.showName AS showName,
+                   s.startTime AS startTime, s.endTime AS endTime, s.status AS showStatus,
+                   v.venueId AS venueId, v.name AS venueName, v.address AS address,
+                   v.city AS city, v.latitude AS latitude, v.longitude AS longitude,
+                   t.ticketTypeId AS ticketTypeId, t.name AS ticketName,
+                   t.description AS ticketDescription, t.price AS price,
+                   t.totalQuantity AS totalQuantity, t.soldQuantity AS soldQuantity,
+                   t.maxPerOrder AS maxPerOrder, t.saleStartAt AS saleStartAt,
+                   t.saleEndAt AS saleEndAt
+            FROM Show s
+            JOIN s.venue v
+            LEFT JOIN s.ticketTypes t
+            WHERE s.event.eventId = :eventId AND s.status <> :cancelledStatus
+            ORDER BY s.startTime, s.showId, t.price, t.ticketTypeId
+            """)
+    List<ShowTicketRow> findDetailShows(
+            @Param("eventId") Long eventId,
+            @Param("cancelledStatus") ShowStatusEnum cancelledStatus
+    );
+
+    @Query("""
+            SELECT i.imageId AS id, i.imageUrl AS url, i.type AS type
+            FROM Image i
+            WHERE i.event.eventId = :eventId AND i.type NOT IN :excludedTypes
+            ORDER BY i.imageId
+            """)
+    List<ImageRow> findDetailImages(
+            @Param("eventId") Long eventId,
+            @Param("excludedTypes") Collection<ImageTypeEnum> excludedTypes
+    );
+
+    interface EventDetailRow {
+        Long getId();
+        String getSlug();
+        String getTitle();
+        Long getDescriptionImageId();
+        String getDescriptionImageUrl();
+        ImageTypeEnum getDescriptionImageType();
+        String getThumbnailUrl();
+        Instant getStartDate();
+        Instant getEndDate();
+        EventStatusEnum getStatus();
+        Integer getCategoryId();
+        String getCategorySlug();
+        String getCategoryName();
+        Long getOrganizerId();
+        String getOrganizerName();
+        String getOrganizerAvatarUrl();
+    }
+
+    interface ShowTicketRow {
+        Long getShowId();
+        String getShowName();
+        Instant getStartTime();
+        Instant getEndTime();
+        ShowStatusEnum getShowStatus();
+        Long getVenueId();
+        String getVenueName();
+        String getAddress();
+        String getCity();
+        Double getLatitude();
+        Double getLongitude();
+        Long getTicketTypeId();
+        String getTicketName();
+        String getTicketDescription();
+        BigDecimal getPrice();
+        Integer getTotalQuantity();
+        Integer getSoldQuantity();
+        Integer getMaxPerOrder();
+        Instant getSaleStartAt();
+        Instant getSaleEndAt();
+    }
+
+    interface ImageRow {
+        Long getId();
+        String getUrl();
+        ImageTypeEnum getType();
+    }
 
     interface EventRow {
         Long getId();

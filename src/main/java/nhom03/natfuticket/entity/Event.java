@@ -53,8 +53,9 @@ public class Event {
     @Column(name = "slug", nullable = false, unique = true, length = 180)
     private String slug;
 
-    @Column(name = "description", nullable = true, columnDefinition = "text")
-    private String description;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "description_image_id", unique = true)
+    private Image description;
 
     @Column(name = "thumbnail_url", nullable = true, length = 1024)
     private String thumbnailUrl;
