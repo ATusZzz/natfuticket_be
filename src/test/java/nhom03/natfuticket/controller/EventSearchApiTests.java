@@ -44,13 +44,13 @@ class EventSearchApiTests {
                 .andExpect(jsonPath("$.items[*].slug", contains(
                         "giai-dieu-mua-thu", "chay-bo-binh-minh-5k", "kich-dem-trang",
                         "sac-mau-duong-dai", "natfu-live-concert", "le-hoi-huong-vi-viet",
-                        "workshop-nhiep-anh-duong-pho", "giai-dieu-thanh-pho",
+                        "workshop-nhiep-anh-duong-pho", "sac-mau-am-nhac-2026", "giai-dieu-thanh-pho",
                         "acoustic-moc-giai-dieu-cao-nguyen", "dem-nhac-acoustic-viet",
                         "ngay-hoi-cau-long", "workshop-backend-orm",
                         "trien-lam-anh-sang", "khong-gian-am-thuc-mien-tay"
                 )))
                 .andExpect(jsonPath("$.items[0].thumbnailUrl").isString())
-                .andExpect(jsonPath("$.total").value(14))
+                .andExpect(jsonPath("$.total").value(15))
                 .andExpect(jsonPath("$.hasMore").value(false));
     }
 
@@ -60,7 +60,7 @@ class EventSearchApiTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].slug").value("giai-dieu-mua-thu"))
                 .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.total").value(14))
+                .andExpect(jsonPath("$.total").value(15))
                 .andExpect(jsonPath("$.hasMore").value(true));
 
         mvc.perform(get("/api/events").param("size", "1").param("page", "1"))
@@ -71,7 +71,7 @@ class EventSearchApiTests {
         mvc.perform(get("/api/events").param("size", "1").param("page", "99"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.total").value(14))
+                .andExpect(jsonPath("$.total").value(15))
                 .andExpect(jsonPath("$.hasMore").value(false));
     }
 
@@ -165,7 +165,7 @@ class EventSearchApiTests {
 
         mvc.perform(get("/api/events").param("featured", "false").param("size", "50"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(6));
+                .andExpect(jsonPath("$.total").value(7));
 
         mvc.perform(get("/api/events").param("featured", "true")
                         .param("upcoming", "true").param("size", "4"))
@@ -189,13 +189,13 @@ class EventSearchApiTests {
     void upcomingExcludesPastAndCancelledShowsAndKeepsTicketFilters() throws Exception {
         mvc.perform(get("/api/events").param("upcoming", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(13))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.items.length()").value(8))
                 .andExpect(jsonPath("$.items[0].slug").value("chay-bo-binh-minh-5k"));
 
         mvc.perform(get("/api/events").param("upcoming", "false"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(14));
+                .andExpect(jsonPath("$.total").value(15));
 
         mvc.perform(get("/api/events").param("upcoming", "true")
                         .param("featured", "true").param("ticketType", "free")
