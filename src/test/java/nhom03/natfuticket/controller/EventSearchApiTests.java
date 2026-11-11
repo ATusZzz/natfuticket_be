@@ -39,13 +39,18 @@ class EventSearchApiTests {
 
     @Test
     void guestCanListPublishedEventsWithoutDuplicateShows() throws Exception {
-        mvc.perform(get("/api/events"))
+        mvc.perform(get("/api/events").param("size", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].slug", contains(
-                        "natfu-live-concert", "dem-nhac-acoustic-viet", "workshop-backend-orm"
+                        "giai-dieu-mua-thu", "chay-bo-binh-minh-5k", "kich-dem-trang",
+                        "sac-mau-duong-dai", "natfu-live-concert", "le-hoi-huong-vi-viet",
+                        "workshop-nhiep-anh-duong-pho", "giai-dieu-thanh-pho",
+                        "acoustic-moc-giai-dieu-cao-nguyen", "dem-nhac-acoustic-viet",
+                        "ngay-hoi-cau-long", "workshop-backend-orm",
+                        "trien-lam-anh-sang", "khong-gian-am-thuc-mien-tay"
                 )))
                 .andExpect(jsonPath("$.items[0].thumbnailUrl").isString())
-                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.hasMore").value(false));
     }
 
@@ -53,20 +58,20 @@ class EventSearchApiTests {
     void paginationCountsDistinctEventsEvenWhenPageIsEmpty() throws Exception {
         mvc.perform(get("/api/events").param("size", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].slug").value("natfu-live-concert"))
+                .andExpect(jsonPath("$.items[0].slug").value("giai-dieu-mua-thu"))
                 .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.hasMore").value(true));
 
         mvc.perform(get("/api/events").param("size", "1").param("page", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].slug").value("dem-nhac-acoustic-viet"))
+                .andExpect(jsonPath("$.items[0].slug").value("chay-bo-binh-minh-5k"))
                 .andExpect(jsonPath("$.page").value(1));
 
         mvc.perform(get("/api/events").param("size", "1").param("page", "99"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.hasMore").value(false));
     }
 
@@ -150,5 +155,95 @@ class EventSearchApiTests {
         mvc.perform(get("/api/events").param("from", "2026-02-30"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Ngày bắt đầu không hợp lệ."));
+    }
+
+    @Test
+    void featuredSupportsTrueFalseAndPaginationWithUpcoming() throws Exception {
+        mvc.perform(get("/api/events").param("featured", "true").param("size", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(8));
+
+        mvc.perform(get("/api/events").param("featured", "false").param("size", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(6));
+
+        mvc.perform(get("/api/events").param("featured", "true")
+                        .param("upcoming", "true").param("size", "4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].slug", contains(
+                        "chay-bo-binh-minh-5k", "kich-dem-trang",
+                        "natfu-live-concert", "workshop-nhiep-anh-duong-pho"
+                )))
+                .andExpect(jsonPath("$.total").value(7))
+                .andExpect(jsonPath("$.hasMore").value(true));
+
+        mvc.perform(get("/api/events").param("featured", "true")
+                        .param("upcoming", "true").param("size", "4").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.total").value(7))
+                .andExpect(jsonPath("$.hasMore").value(false));
+    }
+
+    @Test
+    void upcomingExcludesPastAndCancelledShowsAndKeepsTicketFilters() throws Exception {
+        mvc.perform(get("/api/events").param("upcoming", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(13))
+                .andExpect(jsonPath("$.items.length()").value(8))
+                .andExpect(jsonPath("$.items[0].slug").value("chay-bo-binh-minh-5k"));
+
+        mvc.perform(get("/api/events").param("upcoming", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(14));
+
+        mvc.perform(get("/api/events").param("upcoming", "true")
+                        .param("featured", "true").param("ticketType", "free")
+                        .param("city", "Hà Nội").param("category", "sports"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].slug", contains("chay-bo-binh-minh-5k")))
+                .andExpect(jsonPath("$.items[0].priceFrom").value(0));
+    }
+
+    @Test
+    @Transactional
+    void explicitDatesOverrideUpcomingForPastPublishedEvents() throws Exception {
+        jdbc.update("""
+                UPDATE shows SET start_time = TIMESTAMPTZ '2020-01-02 03:00:00+00',
+                    end_time = TIMESTAMPTZ '2020-01-02 06:00:00+00'
+                WHERE show_id = 19
+                """);
+
+        mvc.perform(get("/api/events").param("upcoming", "true")
+                        .param("from", "2020-01-02").param("to", "2020-01-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].slug", contains("giai-dieu-mua-thu")));
+    }
+
+    @Test
+    @Transactional
+    void upcomingSelectsTheNextShowWhenTheFirstShowIsInThePast() throws Exception {
+        jdbc.update("""
+                UPDATE shows SET start_time = CURRENT_TIMESTAMP - INTERVAL '1 day',
+                    end_time = CURRENT_TIMESTAMP - INTERVAL '21 hours', status = 'COMPLETED'
+                WHERE show_id = 1
+                """);
+        String nextShow = jdbc.queryForObject("""
+                SELECT to_char(start_time AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM shows WHERE show_id = 2
+                """, String.class);
+
+        mvc.perform(get("/api/events").param("q", "natfu").param("upcoming", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].startsAt").value(java.time.Instant.parse(nextShow).toString()));
+    }
+
+    @Test
+    void rejectsInvalidBooleanParameters() throws Exception {
+        mvc.perform(get("/api/events").param("featured", "invalid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/events").param("upcoming", "invalid"))
+                .andExpect(status().isBadRequest());
     }
 }

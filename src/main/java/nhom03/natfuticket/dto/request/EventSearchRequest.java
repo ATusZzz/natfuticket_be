@@ -18,6 +18,10 @@ public record EventSearchRequest(
         @Pattern(regexp = "free|fee", message = "Loại vé phải là free hoặc fee.")
         String ticketType,
 
+        Boolean featured,
+
+        Boolean upcoming,
+
         @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}",
                 message = "Ngày bắt đầu phải theo định dạng YYYY-MM-DD.")
         String from,

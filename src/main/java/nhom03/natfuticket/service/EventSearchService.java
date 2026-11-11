@@ -45,6 +45,12 @@ public class EventSearchService {
 
         Instant fromTime = from == null ? null : from.atStartOfDay(eventZone).toInstant();
         Instant untilTime = to == null ? null : to.plusDays(1).atStartOfDay(eventZone).toInstant();
+
+        // Khi có khoảng ngày cụ thể, dùng bộ lọc ngày thay cho mốc hiện tại.
+        if (Boolean.TRUE.equals(request.upcoming()) && from == null && to == null) {
+            fromTime = Instant.now();
+        }
+
         int page = request.page() == null ? 0 : request.page();
         int size = request.size() == null ? 8 : request.size();
 
@@ -53,6 +59,7 @@ public class EventSearchService {
                 normalize(request.city()).replaceFirst("^(thanh pho |tinh |tp[.] *|tp )", ""),
                 request.category() == null ? "" : request.category().strip(),
                 request.ticketType() == null ? "" : request.ticketType(),
+                request.featured(),
                 fromTime,
                 untilTime,
                 PageRequest.of(page, size)

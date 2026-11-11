@@ -268,7 +268,9 @@ INSERT INTO categories (category_id, name, slug) VALUES
 INSERT INTO venues (venue_id, name, address, city, capacity, latitude, longitude) VALUES
     (1, 'Sân vận động Quốc gia Mỹ Đình', 'Lê Đức Thọ, Nam Từ Liêm, Hà Nội', 'Hà Nội', 35000, 21.0206, 105.7636),
     (2, 'Nhà hát Hòa Bình', '240 Đường 3 Tháng 2, TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 2000, 10.7769, 106.6762),
-    (3, 'Cung Thể thao Tiên Sơn', 'Đường Phan Đăng Lưu, Đà Nẵng', 'Đà Nẵng', 1000, 16.0301, 108.2215);
+    (3, 'Cung Thể thao Tiên Sơn', 'Đường Phan Đăng Lưu, Đà Nẵng', 'Đà Nẵng', 1000, 16.0301, 108.2215),
+    (4, 'Không gian văn hóa Cao Nguyên', 'Đường Trần Phú, Đà Lạt, Lâm Đồng', 'Lâm Đồng', 500, 11.9404, 108.4583),
+    (5, 'Quảng trường Sông Hậu', 'Đường Sông Hậu, Cần Thơ', 'Cần Thơ', 3000, 10.0452, 105.7469);
 
 INSERT INTO events (event_id, organizer_id, category_id, title, slug, description, thumbnail_url, start_date, end_date, status, is_featured, created_at) VALUES
     (1, 2, 1, 'NATFU Live Concert', 'natfu-live-concert', 'Sự kiện âm nhạc mẫu có nhiều suất diễn và các hạng GA, VIP, VVIP.', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '7 days', CURRENT_TIMESTAMP + INTERVAL '8 days 4 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
@@ -312,6 +314,50 @@ INSERT INTO ticket_types (ticket_type_id, show_id, name, description, price, tot
     (9, 7, 'Vé lễ hội', 'Sự kiện đã hủy, không được tiếp tục bán.', 650000, 1000, 1, 4, CURRENT_TIMESTAMP - INTERVAL '40 days', CURRENT_TIMESTAMP + INTERVAL '9 days', 0),
     (10, 8, 'Concert tiêu chuẩn', 'Vé sự kiện đã kết thúc.', 690000, 1500, 2, 4, CURRENT_TIMESTAMP - INTERVAL '60 days', CURRENT_TIMESTAMP - INTERVAL '31 days', 0),
     (11, 3, 'Vé mời miễn phí', 'Hạng vé có giá 0 để kiểm tra bộ lọc miễn phí.', 0, 20, 0, 2, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '20 days', 0);
+
+-- Bổ sung dữ liệu trang chủ: nhiều danh mục, khu vực, vé miễn phí/có phí.
+-- Ngày tương đối để các sự kiện sắp tới vẫn dùng được khi chạy lại script.
+INSERT INTO events (event_id, organizer_id, category_id, title, slug, description, thumbnail_url, start_date, end_date, status, is_featured, created_at) VALUES
+    (9, 2, 2, 'Chạy bộ Bình Minh 5K', 'chay-bo-binh-minh-5k', 'Hoạt động chạy bộ cộng đồng với vé tham dự miễn phí.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP + INTERVAL '2 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (10, 3, 3, 'Kịch Đêm Trăng', 'kich-dem-trang', 'Đêm sân khấu dành cho người yêu nghệ thuật biểu diễn.', 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', CURRENT_TIMESTAMP + INTERVAL '4 days', CURRENT_TIMESTAMP + INTERVAL '4 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (11, 2, 5, 'Sắc Màu Đương Đại', 'sac-mau-duong-dai', 'Không gian trưng bày nghệ thuật đương đại mở cửa miễn phí.', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '5 days', CURRENT_TIMESTAMP + INTERVAL '5 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (12, 3, 6, 'Lễ hội Hương Vị Việt', 'le-hoi-huong-vi-viet', 'Khám phá các gian hàng ẩm thực và hoạt động văn hóa.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', CURRENT_TIMESTAMP + INTERVAL '9 days', CURRENT_TIMESTAMP + INTERVAL '9 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (13, 2, 4, 'Workshop Nhiếp Ảnh Đường Phố', 'workshop-nhiep-anh-duong-pho', 'Buổi thực hành nhiếp ảnh dành cho người mới bắt đầu.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', CURRENT_TIMESTAMP + INTERVAL '12 days', CURRENT_TIMESTAMP + INTERVAL '12 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (14, 2, 1, 'Giai Điệu Thành Phố', 'giai-dieu-thanh-pho', 'Chương trình âm nhạc cuối tuần với những giai điệu trẻ.', 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', CURRENT_TIMESTAMP + INTERVAL '15 days', CURRENT_TIMESTAMP + INTERVAL '15 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (15, 3, 7, 'Acoustic Mộc - Giai Điệu Cao Nguyên', 'acoustic-moc-giai-dieu-cao-nguyen', 'Buổi biểu diễn acoustic trong không gian cao nguyên.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', CURRENT_TIMESTAMP + INTERVAL '18 days', CURRENT_TIMESTAMP + INTERVAL '18 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (16, 2, 2, 'Ngày Hội Cầu Lông', 'ngay-hoi-cau-long', 'Ngày hội giao lưu thể thao và thi đấu cầu lông.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', CURRENT_TIMESTAMP + INTERVAL '24 days', CURRENT_TIMESTAMP + INTERVAL '24 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (17, 3, 5, 'Triển Lãm Ánh Sáng', 'trien-lam-anh-sang', 'Trải nghiệm nghệ thuật ánh sáng với vé vào cửa miễn phí.', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '35 days', CURRENT_TIMESTAMP + INTERVAL '35 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (18, 3, 6, 'Không Gian Ẩm Thực Miền Tây', 'khong-gian-am-thuc-mien-tay', 'Trải nghiệm hương vị và văn hóa ẩm thực miền Tây.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', CURRENT_TIMESTAMP + INTERVAL '40 days', CURRENT_TIMESTAMP + INTERVAL '40 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (19, 2, 1, 'Giai Điệu Mùa Thu', 'giai-dieu-mua-thu', 'Sự kiện PUBLISHED chỉ có suất diễn quá khứ để kiểm tra upcoming.', 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
+    (20, 3, 3, 'Sân Khấu Cuối Tuần', 'san-khau-cuoi-tuan', 'Sự kiện có suất diễn đã hủy, không xuất hiện trong danh sách công khai.', 'https://res.cloudinary.com/demo/image/upload/cld-sample-5.jpg', CURRENT_TIMESTAMP + INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '3 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days');
+
+INSERT INTO shows (show_id, event_id, venue_id, show_name, start_time, end_time, status) VALUES
+    (9, 9, 1, 'Chạy bộ Bình Minh 5K - Suất chính', CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP + INTERVAL '2 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (10, 10, 2, 'Kịch Đêm Trăng - Suất chính', CURRENT_TIMESTAMP + INTERVAL '4 days', CURRENT_TIMESTAMP + INTERVAL '4 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (11, 11, 3, 'Sắc Màu Đương Đại - Suất chính', CURRENT_TIMESTAMP + INTERVAL '5 days', CURRENT_TIMESTAMP + INTERVAL '5 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (12, 12, 5, 'Lễ hội Hương Vị Việt - Suất chính', CURRENT_TIMESTAMP + INTERVAL '9 days', CURRENT_TIMESTAMP + INTERVAL '9 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (13, 13, 2, 'Workshop Nhiếp Ảnh Đường Phố - Suất chính', CURRENT_TIMESTAMP + INTERVAL '12 days', CURRENT_TIMESTAMP + INTERVAL '12 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (14, 14, 1, 'Giai Điệu Thành Phố - Suất chính', CURRENT_TIMESTAMP + INTERVAL '15 days', CURRENT_TIMESTAMP + INTERVAL '15 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (15, 15, 4, 'Acoustic Mộc - Giai Điệu Cao Nguyên - Suất chính', CURRENT_TIMESTAMP + INTERVAL '18 days', CURRENT_TIMESTAMP + INTERVAL '18 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (16, 16, 3, 'Ngày Hội Cầu Lông - Suất chính', CURRENT_TIMESTAMP + INTERVAL '24 days', CURRENT_TIMESTAMP + INTERVAL '24 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (17, 17, 2, 'Triển Lãm Ánh Sáng - Suất chính', CURRENT_TIMESTAMP + INTERVAL '35 days', CURRENT_TIMESTAMP + INTERVAL '35 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (18, 18, 5, 'Không Gian Ẩm Thực Miền Tây - Suất chính', CURRENT_TIMESTAMP + INTERVAL '40 days', CURRENT_TIMESTAMP + INTERVAL '40 days' + INTERVAL '3 hours', 'SCHEDULED'),
+    (19, 19, 1, 'Giai Điệu Mùa Thu - Suất chính', CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days' + INTERVAL '3 hours', 'COMPLETED'),
+    (20, 20, 2, 'Sân Khấu Cuối Tuần - Suất chính', CURRENT_TIMESTAMP + INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '3 days' + INTERVAL '3 hours', 'CANCELLED');
+
+INSERT INTO ticket_types (ticket_type_id, show_id, name, description, price, total_quantity, sold_quantity, max_per_order, sale_start_at, sale_end_at, version) VALUES
+    (12, 9, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '2 days' - INTERVAL '1 hour', 0),
+    (13, 10, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 220000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '4 days' - INTERVAL '1 hour', 0),
+    (14, 11, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '5 days' - INTERVAL '1 hour', 0),
+    (15, 12, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '9 days' - INTERVAL '1 hour', 0),
+    (16, 13, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 350000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '12 days' - INTERVAL '1 hour', 0),
+    (17, 14, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 450000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '15 days' - INTERVAL '1 hour', 0),
+    (18, 15, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 280000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '18 days' - INTERVAL '1 hour', 0),
+    (19, 16, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 150000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '24 days' - INTERVAL '1 hour', 0),
+    (20, 17, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '35 days' - INTERVAL '1 hour', 0),
+    (21, 18, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 90000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '40 days' - INTERVAL '1 hour', 0),
+    (22, 19, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 300000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP - INTERVAL '10 days' - INTERVAL '1 hour', 0),
+    (23, 20, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 180000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '3 days' - INTERVAL '1 hour', 0);
 
 INSERT INTO bookings (booking_id, user_id, booking_code, contact_name, contact_email, contact_phone, booking_date, expires_at, status, subtotal, total_amount) VALUES
     (1, 4, 'NATFU-BK-0001', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', CURRENT_TIMESTAMP - INTERVAL '1 days', CURRENT_TIMESTAMP - INTERVAL '1 days' + INTERVAL '15 minutes', 'CONFIRMED', 4400000, 4460000),
