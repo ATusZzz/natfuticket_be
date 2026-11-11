@@ -3,6 +3,9 @@ package nhom03.natfuticket.service;
 import nhom03.natfuticket.dto.request.EventSearchRequest;
 import nhom03.natfuticket.repository.EventRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -21,6 +24,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 
 class EventSearchServiceTests {
 
@@ -32,15 +38,16 @@ class EventSearchServiceTests {
         var page = PageRequest.of(0, 8);
         var from = Instant.parse("2026-11-09T17:00:00Z");
         var until = Instant.parse("2026-11-12T17:00:00Z");
-        when(repository.search("dem nhac", "ho chi minh", "music", "fee", from, until, page))
+        when(repository.search("dem nhac", "ho chi minh", "music", "fee", null, from, until, page))
                 .thenReturn(Page.empty(page));
 
         service.search(new EventSearchRequest(
                 "  ĐÊM   NHẠC  ", " Thành phố Hồ Chí Minh ", " music ", "fee",
+                null, null,
                 "2026-11-10", "2026-11-12", null, null
         ));
 
-        verify(repository).search("dem nhac", "ho chi minh", "music", "fee", from, until, page);
+        verify(repository).search("dem nhac", "ho chi minh", "music", "fee", null, from, until, page);
     }
 
     @Test
@@ -48,19 +55,19 @@ class EventSearchServiceTests {
         var utcService = new EventSearchService(repository, "UTC");
         var page = PageRequest.of(0, 8);
         var until = Instant.parse("2026-11-13T00:00:00Z");
-        when(repository.search("", "", "", "", null, until, page)).thenReturn(Page.empty(page));
+        when(repository.search("", "", "", "", null, null, until, page)).thenReturn(Page.empty(page));
 
-        utcService.search(new EventSearchRequest(null, null, null, null, null, "2026-11-12", null, null));
+        utcService.search(new EventSearchRequest(null, null, null, null, null, null, null, "2026-11-12", null, null));
 
-        verify(repository).search("", "", "", "", null, until, page);
+        verify(repository).search("", "", "", "", null, null, until, page);
     }
 
     @Test
     void defaultsToFirstPageAndReturnsEmptyResultMetadata() {
         var page = PageRequest.of(0, 8);
-        when(repository.search("", "", "", "", null, null, page)).thenReturn(Page.empty(page));
+        when(repository.search("", "", "", "", null, null, null, page)).thenReturn(Page.empty(page));
 
-        var response = service.search(new EventSearchRequest(null, null, null, null, null, null, null, null));
+        var response = service.search(new EventSearchRequest(null, null, null, null, null, null, null, null, null, null));
 
         assertEquals(0, response.page());
         assertEquals(8, response.size());
@@ -75,10 +82,10 @@ class EventSearchServiceTests {
         when(row.getSlug()).thenReturn("natfu-live-concert");
         when(row.getStartsAt()).thenReturn("2026-11-10T12:30:00.000000Z");
         var page = PageRequest.of(1, 1);
-        when(repository.search("", "", "", "", null, null, page))
+        when(repository.search("", "", "", "", null, null, null, page))
                 .thenReturn(new PageImpl<>(List.of(row), page, 3));
 
-        var response = service.search(new EventSearchRequest(null, null, null, null, null, null, 1, 1));
+        var response = service.search(new EventSearchRequest(null, null, null, null, null, null, null, null, 1, 1));
 
         assertEquals(1, response.page());
         assertEquals(1, response.size());
@@ -91,7 +98,7 @@ class EventSearchServiceTests {
 
     @Test
     void rejectsReversedDatesBeforeQueryingRepository() {
-        var request = new EventSearchRequest(null, null, null, null, "2026-11-12", "2026-11-10", null, null);
+        var request = new EventSearchRequest(null, null, null, null, null, null, "2026-11-12", "2026-11-10", null, null);
 
         var error = assertThrows(ResponseStatusException.class, () -> service.search(request));
 
@@ -102,12 +109,74 @@ class EventSearchServiceTests {
 
     @Test
     void rejectsNonexistentCalendarDateBeforeQueryingRepository() {
-        var request = new EventSearchRequest(null, null, null, null, null, "2026-02-30", null, null);
+        var request = new EventSearchRequest(null, null, null, null, null, null, null, "2026-02-30", null, null);
 
         var error = assertThrows(ResponseStatusException.class, () -> service.search(request));
 
         assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
         assertEquals("Ngày kết thúc không hợp lệ.", error.getReason());
         verifyNoInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void passesFeaturedFilterWithoutRequiringUpcoming(boolean featured) {
+        var page = PageRequest.of(0, 4);
+        when(repository.search("", "", "", "", featured, null, null, page))
+                .thenReturn(Page.empty(page));
+
+        service.search(new EventSearchRequest(
+                null, null, null, null, featured, false, null, null, 0, 4
+        ));
+
+        verify(repository).search("", "", "", "", featured, null, null, page);
+    }
+
+    @Test
+    void upcomingWithoutDatesUsesCurrentInstantAsLowerBound() {
+        var page = PageRequest.of(0, 4);
+        when(repository.search(eq(""), eq(""), eq(""), eq(""), isNull(),
+                any(Instant.class), isNull(), eq(page))).thenReturn(Page.empty(page));
+        var before = Instant.now();
+
+        service.search(new EventSearchRequest(
+                null, null, null, null, null, true, null, null, 0, 4
+        ));
+
+        var after = Instant.now();
+        var from = ArgumentCaptor.forClass(Instant.class);
+        verify(repository).search(eq(""), eq(""), eq(""), eq(""), isNull(),
+                from.capture(), isNull(), eq(page));
+        assertFalse(from.getValue().isBefore(before));
+        assertFalse(from.getValue().isAfter(after));
+    }
+
+    @Test
+    void explicitDatesOverrideUpcomingAndCanFindPastEvents() {
+        var page = PageRequest.of(0, 8);
+        var from = Instant.parse("2020-01-01T17:00:00Z");
+        var until = Instant.parse("2020-01-03T17:00:00Z");
+        when(repository.search("", "", "", "", true, from, until, page))
+                .thenReturn(Page.empty(page));
+
+        service.search(new EventSearchRequest(
+                null, null, null, null, true, true, "2020-01-02", "2020-01-03", null, null
+        ));
+
+        verify(repository).search("", "", "", "", true, from, until, page);
+    }
+
+    @Test
+    void onlyAnEndDateAlsoOverridesUpcoming() {
+        var page = PageRequest.of(0, 8);
+        var until = Instant.parse("2020-01-03T17:00:00Z");
+        when(repository.search("", "", "", "", null, null, until, page))
+                .thenReturn(Page.empty(page));
+
+        service.search(new EventSearchRequest(
+                null, null, null, null, null, true, null, "2020-01-03", null, null
+        ));
+
+        verify(repository).search("", "", "", "", null, null, until, page);
     }
 }
