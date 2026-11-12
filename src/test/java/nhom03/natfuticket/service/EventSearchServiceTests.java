@@ -2,6 +2,7 @@ package nhom03.natfuticket.service;
 
 import nhom03.natfuticket.dto.request.EventSearchRequest;
 import nhom03.natfuticket.repository.EventRepository;
+import nhom03.natfuticket.service.impl.EventSearchServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,7 +32,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 class EventSearchServiceTests {
 
     private final EventRepository repository = mock(EventRepository.class);
-    private final EventSearchService service = new EventSearchService(repository, "Asia/Ho_Chi_Minh");
+    private final EventSearchService service = new EventSearchServiceImpl(repository, "Asia/Ho_Chi_Minh");
 
     @Test
     void normalizesVietnameseFiltersAndConvertsInclusiveDatesToInstantBounds() {
@@ -52,7 +53,7 @@ class EventSearchServiceTests {
 
     @Test
     void usesConfiguredTimeZoneWhenOnlyEndDateIsProvided() {
-        var utcService = new EventSearchService(repository, "UTC");
+        var utcService = new EventSearchServiceImpl(repository, "UTC");
         var page = PageRequest.of(0, 8);
         var until = Instant.parse("2026-11-13T00:00:00Z");
         when(repository.search("", "", "", "", null, null, until, page)).thenReturn(Page.empty(page));
