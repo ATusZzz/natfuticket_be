@@ -11,4 +11,6 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM Image i WHERE i.event.eventId = :eventId")
     void deleteAllByEventId(@Param("eventId") Long eventId);
+
+public interface ImageRepository extends JpaRepository<Image, Long> {
 }
