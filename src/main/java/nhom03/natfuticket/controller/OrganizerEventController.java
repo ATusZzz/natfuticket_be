@@ -1,0 +1,71 @@
+package nhom03.natfuticket.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import nhom03.natfuticket.dto.request.CancelEventRequest;
+import nhom03.natfuticket.dto.response.CancelEventResponse;
+import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.entity.User;
+import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.security.CustomerUserDetails;
+import nhom03.natfuticket.service.EventService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/organizer/events")
+@RequiredArgsConstructor
+public class OrganizerEventController {
+
+    private final EventService eventService;
+
+    /** UC[23] Lấy danh sách sự kiện thuộc Organizer đang đăng nhập (hỗ trợ lọc theo status). */
+    @GetMapping
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<List<OrganizerEventResponse>> listMyEvents(
+            @RequestParam(name = "status", required = false) String status,
+            Authentication authentication
+    ) {
+        EventStatusEnum statusEnum = null;
+        if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status.trim())) {
+            try {
+                statusEnum = EventStatusEnum.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Trạng thái lọc sự kiện không hợp lệ: " + status);
+            }
+        }
+        return ResponseEntity.ok(eventService.getOrganizerEvents(currentUserId(authentication), statusEnum));
+    }
+
+    /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
+    @PostMapping("/{eventId}/cancel")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<CancelEventResponse> cancelEvent(
+            @PathVariable Long eventId,
+            @Valid @RequestBody CancelEventRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(eventService.cancelEvent(eventId, request, currentUserId(authentication)));
+    }
+
+    private static Long currentUserId(Authentication authentication) {
+        User user = ((CustomerUserDetails) authentication.getPrincipal()).getAccount().getUser();
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản chưa có hồ sơ người dùng.");
+        }
+        return user.getUserId();
+    }
+}
+
