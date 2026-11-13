@@ -13,6 +13,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -21,6 +25,27 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler({MultipartException.class, MissingServletRequestPartException.class,
+            HttpMediaTypeNotSupportedException.class})
+    public ResponseEntity<ErrorResponse> handleUploadRequest(Exception ex, HttpServletRequest request) {
+        HttpStatus status;
+        String message;
+        if (ex instanceof MaxUploadSizeExceededException) {
+            status = HttpStatus.PAYLOAD_TOO_LARGE;
+            message = "Ảnh tối đa 5 MB; tổng dung lượng yêu cầu tối đa 6 MB.";
+        } else if (ex instanceof HttpMediaTypeNotSupportedException) {
+            status = HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+            message = "Request phải là multipart/form-data; phần profile phải là application/json.";
+        } else {
+            status = HttpStatus.BAD_REQUEST;
+            message = "Dữ liệu tải lên không hợp lệ hoặc thiếu thông tin hồ sơ.";
+        }
+        log.warn("Lỗi upload tại {}: {}", request.getRequestURI(), ex.getClass().getSimpleName());
+        ErrorResponse response = new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(),
+                message, request.getRequestURI(), null);
+        return ResponseEntity.status(status).body(response);
+    }
 
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleBadCredentials(
