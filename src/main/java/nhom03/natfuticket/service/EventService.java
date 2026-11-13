@@ -1,0 +1,23 @@
+package nhom03.natfuticket.service;
+
+import nhom03.natfuticket.dto.request.CancelEventRequest;
+import nhom03.natfuticket.dto.request.CreateEventRequest;
+import nhom03.natfuticket.dto.response.CancelEventResponse;
+import nhom03.natfuticket.dto.response.CreateEventResponse;
+import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.enums.EventStatusEnum;
+
+import java.util.List;
+
+public interface EventService {
+    CreateEventResponse createEvent(CreateEventRequest request, Long organizerUserId);
+
+    /** Cập nhật sự kiện đang ở trạng thái DRAFT của chính organizer. */
+    CreateEventResponse updateEvent(Long eventId, CreateEventRequest request, Long organizerUserId);
+
+    /** UC[23] Truy vấn danh sách sự kiện thuộc quyền quản lý của Organizer (có lọc theo trạng thái). */
+    List<OrganizerEventResponse> getOrganizerEvents(Long organizerUserId, EventStatusEnum status);
+
+    /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
+    CancelEventResponse cancelEvent(Long eventId, CancelEventRequest request, Long organizerUserId);
+}

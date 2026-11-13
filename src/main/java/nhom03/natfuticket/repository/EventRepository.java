@@ -155,6 +155,19 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("excludedTypes") Collection<ImageTypeEnum> excludedTypes
     );
 
+    @Query("""
+            SELECT e
+            FROM Event e
+            JOIN FETCH e.category
+            WHERE e.organizer.userId = :organizerUserId
+              AND (:status IS NULL OR e.status = :status)
+            ORDER BY e.createdAt DESC, e.eventId DESC
+            """)
+    List<Event> findByOrganizerAndStatus(
+            @Param("organizerUserId") Long organizerUserId,
+            @Param("status") EventStatusEnum status
+    );
+
     interface EventDetailRow {
         Long getId();
         String getSlug();

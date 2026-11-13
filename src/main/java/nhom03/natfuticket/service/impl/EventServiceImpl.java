@@ -1,0 +1,469 @@
+package nhom03.natfuticket.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import nhom03.natfuticket.dto.request.CancelEventRequest;
+import nhom03.natfuticket.dto.request.CreateEventRequest;
+import nhom03.natfuticket.dto.request.CreateEventRequest.ShowRequest;
+import nhom03.natfuticket.dto.request.CreateEventRequest.TicketTypeRequest;
+import nhom03.natfuticket.dto.response.CancelEventResponse;
+import nhom03.natfuticket.dto.response.CreateEventResponse;
+import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.entity.Category;
+import nhom03.natfuticket.entity.Event;
+import nhom03.natfuticket.entity.Image;
+import nhom03.natfuticket.entity.Show;
+import nhom03.natfuticket.entity.TicketType;
+import nhom03.natfuticket.entity.User;
+import nhom03.natfuticket.entity.Venue;
+import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.ImageTypeEnum;
+import nhom03.natfuticket.enums.ShowStatusEnum;
+import nhom03.natfuticket.repository.CategoryRepository;
+import nhom03.natfuticket.repository.EventRepository;
+import nhom03.natfuticket.repository.ImageRepository;
+import nhom03.natfuticket.repository.ShowRepository;
+import nhom03.natfuticket.repository.ShowRepository.OrganizerShowSummaryRow;
+import nhom03.natfuticket.repository.TicketTypeRepository;
+import nhom03.natfuticket.repository.UserRepository;
+import nhom03.natfuticket.repository.VenueRepository;
+import nhom03.natfuticket.service.EventService;
+import nhom03.natfuticket.util.SlugUtils;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class EventServiceImpl implements EventService {
+
+    private static final int SLUG_RETRIES = 5;
+
+    private final EventRepository eventRepository;
+    private final CategoryRepository categoryRepository;
+    private final VenueRepository venueRepository;
+    private final ShowRepository showRepository;
+    private final TicketTypeRepository ticketTypeRepository;
+    private final UserRepository userRepository;
+    private final ImageRepository imageRepository;
+
+    @Override
+    @Transactional
+    public CreateEventResponse createEvent(CreateEventRequest request, Long organizerUserId) {
+        boolean submit = "PENDING_REVIEW".equals(request.status());
+
+        User organizer = userRepository.findById(organizerUserId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Không tìm thấy thông tin người dùng."));
+
+        Category category = categoryRepository.findByCategoryIdAndIsActiveTrue(request.categoryId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Danh mục không tồn tại hoặc không còn hoạt động."));
+
+        // Exception Flow [21]/[22]: kiểm tra đầy đủ trước khi gửi kiểm duyệt
+        if (submit) {
+            validateForSubmit(request);
+        } else {
+            validateShowTimes(request.shows());
+        }
+
+        Venue venue = venueRepository.save(buildVenue(request));
+
+        Event event = new Event();
+        event.setOrganizer(organizer);
+        event.setCategory(category);
+        event.setTitle(request.title().trim());
+        event.setThumbnailUrl(blankToNull(request.thumbnailUrl()));
+        event.setStatus(submit ? EventStatusEnum.PENDING_REVIEW : EventStatusEnum.DRAFT);
+
+        List<ShowRequest> shows = request.shows() == null ? List.of() : request.shows();
+        if (!shows.isEmpty()) {
+            event.setStartDate(Collections.min(shows.stream().map(ShowRequest::startTime).toList()));
+            event.setEndDate(Collections.max(shows.stream().map(ShowRequest::endTime).toList()));
+        }
+        event = saveWithUniqueSlug(event, request.title());
+        Image descriptionImage = saveImage(event, request.description(), ImageTypeEnum.INTRODUCTION);
+        if (descriptionImage != null) {
+            event.setDescription(descriptionImage);
+            event = eventRepository.saveAndFlush(event);
+        }
+        saveImage(event, request.thumbnailUrl(), ImageTypeEnum.POSTER);
+        saveImage(event, request.logoUrl(), ImageTypeEnum.LOGO);
+        saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
+
+        saveShowsAndTickets(event, venue, shows);
+
+        log.info("Tạo sự kiện eventId={} status={} organizerUserId={}",
+                event.getEventId(), event.getStatus(), organizerUserId);
+
+        return new CreateEventResponse(
+                event.getEventId(),
+                event.getSlug(),
+                event.getStatus().name(),
+                submit
+                        ? "Sự kiện đã được gửi kiểm duyệt. Admin sẽ xem xét trong thời gian sớm nhất."
+                        : "Đã lưu bản nháp thành công."
+        );
+    }
+
+    @Override
+    @Transactional
+    public CreateEventResponse updateEvent(Long eventId, CreateEventRequest request, Long organizerUserId) {
+        boolean submit = "PENDING_REVIEW".equals(request.status());
+
+        Event current = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!current.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền sửa sự kiện này.");
+        }
+        if (current.getStatus() != EventStatusEnum.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chỉ có thể chỉnh sửa sự kiện ở trạng thái bản nháp.");
+        }
+
+        Category category = categoryRepository.findByCategoryIdAndIsActiveTrue(request.categoryId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Danh mục không tồn tại hoặc không còn hoạt động."));
+
+        if (submit) {
+            validateForSubmit(request);
+        } else {
+            validateShowTimes(request.shows());
+        }
+
+        // Bản nháp chưa phát sinh giao dịch nên có thể thay toàn bộ suất diễn, loại vé và ảnh.
+        // Gỡ liên kết description_image_id trước khi xóa ảnh để không vi phạm khóa ngoại.
+        if (current.getDescription() != null) {
+            current.setDescription(null);
+            eventRepository.saveAndFlush(current);
+        }
+        List<Long> venueIds = showRepository.findVenueIdsByEventId(eventId);
+        ticketTypeRepository.deleteAllByEventId(eventId);
+        showRepository.deleteAllByEventId(eventId);
+        imageRepository.deleteAllByEventId(eventId);
+
+        Venue venue = venueIds.isEmpty() ? new Venue() : venueRepository.findById(venueIds.get(0)).orElseGet(Venue::new);
+        applyVenue(venue, request);
+        venue = venueRepository.save(venue);
+
+        Event event = eventRepository.findById(eventId).orElseThrow();
+        event.setCategory(category);
+        event.setTitle(request.title().trim());
+        event.setThumbnailUrl(blankToNull(request.thumbnailUrl()));
+        event.setStatus(submit ? EventStatusEnum.PENDING_REVIEW : EventStatusEnum.DRAFT);
+
+        List<ShowRequest> shows = request.shows() == null ? List.of() : request.shows();
+        event.setStartDate(shows.isEmpty() ? null
+                : Collections.min(shows.stream().map(ShowRequest::startTime).toList()));
+        event.setEndDate(shows.isEmpty() ? null
+                : Collections.max(shows.stream().map(ShowRequest::endTime).toList()));
+        event = eventRepository.saveAndFlush(event);
+
+        Image descriptionImage = saveImage(event, request.description(), ImageTypeEnum.INTRODUCTION);
+        event.setDescription(descriptionImage);
+        event = eventRepository.saveAndFlush(event);
+
+        saveImage(event, request.thumbnailUrl(), ImageTypeEnum.POSTER);
+        saveImage(event, request.logoUrl(), ImageTypeEnum.LOGO);
+        saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
+        saveShowsAndTickets(event, venue, shows);
+
+        log.info("Cập nhật sự kiện eventId={} status={} organizerUserId={}",
+                event.getEventId(), event.getStatus(), organizerUserId);
+
+        return new CreateEventResponse(
+                event.getEventId(),
+                event.getSlug(),
+                event.getStatus().name(),
+                submit
+                        ? "Sự kiện đã được gửi kiểm duyệt. Admin sẽ xem xét trong thời gian sớm nhất."
+                        : "Đã cập nhật bản nháp thành công."
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrganizerEventResponse> getOrganizerEvents(Long organizerUserId, EventStatusEnum status) {
+        List<Event> events = eventRepository.findByOrganizerAndStatus(organizerUserId, status);
+        if (events.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> eventIds = events.stream().map(Event::getEventId).toList();
+        List<OrganizerShowSummaryRow> summaries = showRepository.findSummariesByEventIds(eventIds);
+
+        Map<Long, List<OrganizerShowSummaryRow>> showsByEvent = new HashMap<>();
+        for (OrganizerShowSummaryRow row : summaries) {
+            showsByEvent.computeIfAbsent(row.getEventId(), ignored -> new ArrayList<>()).add(row);
+        }
+
+        List<OrganizerEventResponse> responses = new ArrayList<>(events.size());
+        for (Event event : events) {
+            List<OrganizerShowSummaryRow> eventShows = showsByEvent.getOrDefault(event.getEventId(), List.of());
+            String venueName = eventShows.isEmpty() ? null : eventShows.get(0).getVenueName();
+            String city = eventShows.isEmpty() ? null : eventShows.get(0).getCity();
+            long totalTickets = 0;
+            long soldTickets = 0;
+            BigDecimal revenue = BigDecimal.ZERO;
+            for (OrganizerShowSummaryRow row : eventShows) {
+                totalTickets += row.getTotalTickets() == null ? 0 : row.getTotalTickets();
+                soldTickets += row.getSoldTickets() == null ? 0 : row.getSoldTickets();
+                if (row.getRevenue() != null) {
+                    revenue = revenue.add(row.getRevenue());
+                }
+            }
+            responses.add(new OrganizerEventResponse(
+                    event.getEventId(),
+                    event.getSlug(),
+                    event.getTitle(),
+                    event.getThumbnailUrl(),
+                    event.getStartDate(),
+                    event.getEndDate(),
+                    event.getStatus().name(),
+                    event.getCategory() != null ? event.getCategory().getName() : null,
+                    venueName,
+                    city,
+                    totalTickets,
+                    soldTickets,
+                    revenue,
+                    eventShows.size(),
+                    event.getCreatedAt(),
+                    event.getUpdatedAt()
+            ));
+        }
+        return responses;
+    }
+
+    @Override
+    @Transactional
+    public CancelEventResponse cancelEvent(Long eventId, CancelEventRequest request, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+
+        // Exception Flow +4: Nếu sự kiện không thuộc Organizer, hệ thống từ chối yêu cầu.
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Bạn không có quyền hủy sự kiện không thuộc quyền quản lý của mình.");
+        }
+
+        // Exception Flow +4: Nếu sự kiện đã COMPLETED/CANCELLED, hệ thống từ chối yêu cầu.
+        if (event.getStatus() == EventStatusEnum.COMPLETED || event.getStatus() == EventStatusEnum.CANCELLED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Không thể hủy sự kiện đã kết thúc (COMPLETED) hoặc đã bị hủy (CANCELLED).");
+        }
+
+        String cleanReason = request.reason().trim();
+
+        // Main Flow 4: Cập nhật Event = CANCELLED và ngừng mở bán.
+        event.setStatus(EventStatusEnum.CANCELLED);
+        eventRepository.save(event);
+
+        // Main Flow 5: Cập nhật các Show phù hợp (chưa COMPLETED / chưa CANCELLED) sang CANCELLED.
+        List<Show> shows = showRepository.findAllByEventId(eventId);
+        int cancelledShowsCount = 0;
+        for (Show show : shows) {
+            if (show.getStatus() != ShowStatusEnum.COMPLETED && show.getStatus() != ShowStatusEnum.CANCELLED) {
+                show.setStatus(ShowStatusEnum.CANCELLED);
+                showRepository.save(show);
+                cancelledShowsCount++;
+            }
+        }
+
+        // Main Flow 6: Kích hoạt Use case Auto Refund to Customers đối với các Booking đủ điều kiện.
+        // (Tạm thời ghi log placeholder do module tự động hoàn tiền chưa hoàn thiện; sẽ tích hợp sau).
+        log.info("Hủy sự kiện eventId={} organizerUserId={} cancelledShows={} reason='{}'. "
+                        + "Auto Refund to Customers sẽ được kích hoạt khi module hoàn tiền hoàn thiện.",
+                eventId, organizerUserId, cancelledShowsCount, cleanReason);
+
+        return new CancelEventResponse(
+                event.getEventId(),
+                event.getStatus().name(),
+                cancelledShowsCount,
+                cleanReason,
+                "Đã hủy sự kiện thành công. Hệ thống đã ngừng mở bán vé và hủy các suất diễn chưa diễn ra."
+        );
+    }
+
+    private void saveShowsAndTickets(Event event, Venue venue, List<ShowRequest> shows) {
+        for (ShowRequest showReq : shows) {
+            Show show = new Show();
+            show.setEvent(event);
+            show.setVenue(venue);
+            show.setShowName(showReq.showName().trim());
+            show.setStartTime(showReq.startTime());
+            show.setEndTime(showReq.endTime());
+            show = showRepository.save(show);
+
+            if (showReq.ticketTypes() == null) continue;
+            for (TicketTypeRequest ttReq : showReq.ticketTypes()) {
+                TicketType tt = new TicketType();
+                tt.setShow(show);
+                tt.setName(ttReq.name().trim());
+                tt.setDescription(blankToNull(ttReq.description()));
+                tt.setPrice(ttReq.price());
+                tt.setTotalQuantity(ttReq.totalQuantity());
+                tt.setSoldQuantity(0);
+                tt.setMaxPerOrder(ttReq.maxPerOrder());
+                tt.setSaleStartAt(ttReq.saleStartAt());
+                tt.setSaleEndAt(ttReq.saleEndAt());
+                ticketTypeRepository.save(tt);
+            }
+        }
+    }
+
+    // ─── Validation ──────────────────────────────────────────────────────────
+
+    private void validateForSubmit(CreateEventRequest request) {
+        List<String> errors = new ArrayList<>();
+        if (isBlank(request.description())) errors.add("Mô tả sự kiện không được để trống.");
+        if (isBlank(request.thumbnailUrl())) errors.add("Ảnh bìa sự kiện không được để trống.");
+
+        List<ShowRequest> shows = request.shows();
+        if (shows == null || shows.isEmpty()) {
+            errors.add("Sự kiện cần ít nhất một suất diễn.");
+        } else {
+            Instant now = Instant.now();
+            Integer capacity = request.venue().capacity();
+            for (int i = 0; i < shows.size(); i++) {
+                ShowRequest show = shows.get(i);
+                String p = "Suất diễn " + (i + 1) + ": ";
+                if (!show.startTime().isAfter(now)) errors.add(p + "thời gian bắt đầu phải trong tương lai.");
+                if (!show.endTime().isAfter(show.startTime()))
+                    errors.add(p + "thời gian kết thúc phải sau thời gian bắt đầu.");
+
+                List<TicketTypeRequest> types = show.ticketTypes();
+                if (types == null || types.isEmpty()) {
+                    errors.add(p + "cần ít nhất một loại vé.");
+                    continue;
+                }
+                long total = 0;
+                Set<String> names = new HashSet<>();
+                for (int j = 0; j < types.size(); j++) {
+                    TicketTypeRequest tt = types.get(j);
+                    String tp = p + "loại vé " + (j + 1) + ": ";
+                    total += tt.totalQuantity();
+                    if (!names.add(tt.name().trim().toLowerCase()))
+                        errors.add(tp + "tên bị trùng trong suất diễn.");
+                    if (tt.maxPerOrder() > tt.totalQuantity())
+                        errors.add(tp + "số vé tối đa mỗi đơn không được vượt tổng số vé.");
+                    if (!tt.saleEndAt().isAfter(tt.saleStartAt()))
+                        errors.add(tp + "đóng bán phải sau mở bán.");
+                    if (tt.saleEndAt().isAfter(show.startTime()))
+                        errors.add(tp + "đóng bán không được muộn hơn giờ bắt đầu suất diễn.");
+                }
+                if (capacity != null && total > capacity)
+                    errors.add(p + "tổng số vé (" + total + ") vượt sức chứa địa điểm (" + capacity + ").");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new IllegalArgumentException("Dữ liệu không hợp lệ: " + String.join(" ", errors));
+        }
+    }
+
+    /** Bản nháp vẫn phải thỏa ràng buộc của DB (end > start). */
+    private void validateShowTimes(List<ShowRequest> shows) {
+        if (shows == null) return;
+        for (ShowRequest show : shows) {
+            if (!show.endTime().isAfter(show.startTime()))
+                throw new IllegalArgumentException("Thời gian kết thúc suất diễn phải sau thời gian bắt đầu.");
+            if (show.ticketTypes() == null) continue;
+            for (TicketTypeRequest tt : show.ticketTypes()) {
+                if (!tt.saleEndAt().isAfter(tt.saleStartAt()))
+                    throw new IllegalArgumentException("Thời gian đóng bán phải sau thời gian mở bán.");
+                if (tt.maxPerOrder() > tt.totalQuantity())
+                    throw new IllegalArgumentException("Số vé tối đa mỗi đơn không được vượt tổng số vé.");
+            }
+        }
+    }
+
+    // ─── Helpers ─────────────────────────────────────────────────────────────
+
+    private Venue buildVenue(CreateEventRequest request) {
+        Venue venue = new Venue();
+        applyVenue(venue, request);
+        return venue;
+    }
+
+    private void applyVenue(Venue venue, CreateEventRequest request) {
+        CreateEventRequest.VenueRequest v = request.venue();
+        venue.setName(v.name().trim());
+        venue.setAddress(v.address().trim());
+        venue.setCity(v.city().trim());
+        // DB: CHECK (capacity > 0). Nếu không nhập, suy ra từ tổng vé lớn nhất của một suất.
+        venue.setCapacity(v.capacity() != null ? v.capacity() : inferCapacity(request.shows()));
+    }
+
+    private int inferCapacity(List<ShowRequest> shows) {
+        long max = 1;
+        if (shows != null) {
+            for (ShowRequest show : shows) {
+                if (show.ticketTypes() == null) continue;
+                long sum = show.ticketTypes().stream().mapToLong(TicketTypeRequest::totalQuantity).sum();
+                max = Math.max(max, sum);
+            }
+        }
+        return (int) Math.min(max, Integer.MAX_VALUE);
+    }
+
+    private Event saveWithUniqueSlug(Event event, String title) {
+        String base = SlugUtils.toSlug(title);
+        for (int attempt = 1; attempt <= SLUG_RETRIES; attempt++) {
+            event.setSlug(base + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 6));
+            try {
+                return eventRepository.saveAndFlush(event);
+            } catch (DataIntegrityViolationException ex) {
+                log.warn("Slug '{}' bị trùng (lần {}).", event.getSlug(), attempt);
+                if (attempt == SLUG_RETRIES) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Không thể tạo định danh cho sự kiện. Vui lòng thử lại.");
+                }
+            }
+        }
+        throw new IllegalStateException("unreachable");
+    }
+
+    private Image saveImage(Event event, String url, ImageTypeEnum type) {
+        if (isBlank(url)) return null;
+        String clean = url.trim();
+        if (clean.length() > 1024) {
+            clean = clean.substring(0, 1024);
+        }
+        String rawName = clean.substring(clean.lastIndexOf('/') + 1);
+        String safeName = SlugUtils.toSlug(rawName);
+        if (safeName.length() > 80) {
+            safeName = safeName.substring(0, 80);
+        }
+        Image image = new Image();
+        image.setEvent(event);
+        image.setImageUrl(clean);
+        // image_public_id là UNIQUE: gắn thêm loại + id sự kiện để cùng một ảnh dùng lại không bị trùng
+        image.setImagePublicId(event.getEventId() + "-" + type.name() + "-" + safeName);
+        image.setType(type);
+        return imageRepository.save(image);
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static String blankToNull(String s) {
+        return isBlank(s) ? null : s.trim();
+    }
+}
