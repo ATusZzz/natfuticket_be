@@ -1,0 +1,13 @@
+package nhom03.natfuticket.dto.request;
+
+import jakarta.validation.constraints.Pattern;
+
+public record AdminRevenueRequest(
+        @Pattern(
+                        message = "Giá trị không đúng định dạng cho phép.",
+                        regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}")
+                String from,
+        @Pattern(
+                        message = "Giá trị không đúng định dạng cho phép.",
+                        regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}")
+                String to) {}
