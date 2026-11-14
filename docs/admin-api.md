@@ -1,6 +1,6 @@
 # Admin System & Core Setup
 
-Phần triển khai được chia thành bốn nhánh/PR nối tiếp: `feat/tlcn-14-user-permissions` → `feat/tlcn-15-event-review` → `feat/tlcn-16-transactions-settings-banners` → `feat/tlcn-17-platform-revenue`. Review và merge theo thứ tự này; sau khi PR trước merge, chuyển base PR kế tiếp về main. Dùng Create a merge commit để giữ lịch sử phụ thuộc; nếu squash/rebase, cần cập nhật lại chuỗi nhánh trước khi merge tiếp. Giữ package hiện có `nhom03.natfuticket`; các controller chỉ gọi interface service, nghiệp vụ đặt trong `service/impl`, truy vấn đặt tại repository, dữ liệu vào/ra dùng DTO.
+Phần triển khai được chia thành bốn nhánh/PR nối tiếp: `feat/tlcn-14-user-permissions` → `feat/tlcn-15-event-review` → `feat/tlcn-16-transactions-settings-banners` → `feat/tlcn-17-platform-revenue`. Review và merge theo thứ tự này; sau khi PR trước merge, chuyển base PR kế tiếp về develop. Dùng Create a merge commit để giữ lịch sử phụ thuộc; nếu squash/rebase, cần cập nhật lại chuỗi nhánh trước khi merge tiếp. Giữ package hiện có `nhom03.natfuticket`; các controller chỉ gọi interface service, nghiệp vụ đặt trong `service/impl`, truy vấn đặt tại repository, dữ liệu vào/ra dùng DTO.
 
 ## Cấu trúc
 
@@ -149,3 +149,7 @@ DB thử nghiệm trên máy này có container `natfu-admin-test-db`; chạy `d
 Đã tích hợp main BE `d3ba790` (phần tạo/quản lý sự kiện). Bỏ một khai báo ImageRepository bị lặp trong main để sửa lỗi biên dịch; giữ nguyên phương thức xóa ảnh sự kiện. Các nhánh 14/15/16 lần lượt chạy qua 11/14/20 bài Admin; nhánh 17 chạy toàn bộ 204 bài, 203 qua và một bài Cloudinary thật không bật. Tất cả dùng PostgreSQL riêng, không chạy test ghi dữ liệu lên DB chung.
 
 Khai báo multipart trùng của main được thống nhất ở 5 MB/file và 6 MB/request để giữ hợp đồng upload avatar/banner; ImageController của module sự kiện vẫn tự giới hạn ảnh 3 MB. Migration SQL đã áp dụng vào DB chung vẫn giữ nguyên nội dung và không được chạy lại trong lần chia PR.
+
+## Nhánh tích hợp develop
+
+Luồng làm việc thống nhất ngày 14/11/2026: nhánh tính năng → PR/review → develop → kiểm tra tích hợp → PR/review → main. PR TLCN-14 lấy develop làm base; các PR 15–17 tiếp tục lấy nhánh nhiệm vụ trước làm base để review riêng. Khi PR trước đã merge vào develop bằng Create a merge commit, đổi base PR kế tiếp về develop. Chỉ tạo PR develop → main sau khi nhóm xác nhận bản tích hợp ổn. Các nhiệm vụ mới bắt đầu từ develop đã cập nhật.
