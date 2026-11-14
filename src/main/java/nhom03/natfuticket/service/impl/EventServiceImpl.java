@@ -14,7 +14,12 @@ import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.response.CreateStaffResponse;
+import nhom03.natfuticket.dto.response.StaffAccountResponse;
 import nhom03.natfuticket.entity.Category;
+import nhom03.natfuticket.entity.Account;
+import nhom03.natfuticket.entity.StaffAssignment;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Image;
 import nhom03.natfuticket.entity.Show;
@@ -22,10 +27,13 @@ import nhom03.natfuticket.entity.TicketType;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.entity.Venue;
 import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.RoleEnum;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.enums.ImageTypeEnum;
 import nhom03.natfuticket.enums.ShowStatusEnum;
 import nhom03.natfuticket.repository.CategoryRepository;
+import nhom03.natfuticket.repository.AccountRepository;
+import nhom03.natfuticket.repository.StaffAssignmentRepository;
 import nhom03.natfuticket.repository.EventRepository;
 import nhom03.natfuticket.repository.ImageRepository;
 import nhom03.natfuticket.repository.ShowRepository;
@@ -46,6 +54,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -81,6 +90,9 @@ public class EventServiceImpl implements EventService {
     private final SystemSettingsRepository systemSettingsRepository;
     private final OrganizerStatisticsRepository organizerStatisticsRepository;
     private final OrganizerBookingRepository organizerBookingRepository;
+    private final AccountRepository accountRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final StaffAssignmentRepository staffAssignmentRepository;
 
     @Override
     @Transactional
@@ -411,6 +423,34 @@ public class EventServiceImpl implements EventService {
         var result = organizerBookingRepository.search(eventId, keyword == null ? "" : keyword.trim(), status == null || status.isBlank() ? null : status, ticketTypeId, PageRequest.of(page, size));
         var items = result.getContent().stream().map(row -> new OrganizerBookingResponse.Item(row.getBookingId(), row.getBookingCode(), row.getContactName(), row.getContactEmail(), row.getContactPhone(), row.getBookingDate(), row.getBookingStatus(), row.getTotalAmount(), row.getTicketQuantity() == null ? 0 : row.getTicketQuantity(), row.getTicketTypes())).toList();
         return new OrganizerBookingResponse(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
+    }
+    @Override
+    @Transactional
+    public CreateStaffResponse createStaff(Long eventId, Long organizerUserId, CreateStaffRequest request) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền tạo nhân viên cho sự kiện này.");
+        String email = request.email().trim().toLowerCase();
+        if (accountRepository.existsByEmailIgnoreCase(email)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Email này đã được sử dụng. Vui lòng dùng email khác.");
+        Account account = new Account(); account.setEmail(email); account.setPasswordHash(passwordEncoder.encode(request.password())); account.setRole(RoleEnum.STAFF); account.setIsActive(true); account.setIsEmailVerified(true);
+        account = accountRepository.save(account);
+        User staff = new User(); staff.setAccount(account); staff.setFullName(request.fullName().trim()); staff.setPhone(request.phone().trim()); staff = userRepository.save(staff);
+        StaffAssignment assignment = new StaffAssignment(); assignment.setEvent(event); assignment.setAccount(account); staffAssignmentRepository.save(assignment);
+        return new CreateStaffResponse(account.getAccountId(), staff.getUserId(), staff.getFullName(), account.getEmail(), "Đã tạo tài khoản nhân viên thành công.");
+    }
+    @Override @Transactional(readOnly = true)
+    public List<StaffAccountResponse> getEventStaff(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem nhân viên của sự kiện này.");
+        return staffAssignmentRepository.findByEventId(eventId).stream().map(a -> new StaffAccountResponse(a.getAccount().getAccountId(), a.getAccount().getUser().getUserId(), a.getAccount().getUser().getFullName(), a.getAccount().getEmail(), a.getAccount().getUser().getPhone(), Boolean.TRUE.equals(a.getAccount().getIsActive()))).toList();
+    }
+    @Override @Transactional
+    public void deactivateStaff(Long eventId, Long accountId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền vô hiệu hóa nhân viên của sự kiện này.");
+        staffAssignmentRepository.findByEvent_EventIdAndAccount_AccountId(eventId, accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nhân viên không thuộc sự kiện này."));
+        Account account = accountRepository.findById(accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản nhân viên."));
+        if (account.getRole() != RoleEnum.STAFF) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tài khoản được chọn không phải nhân viên.");
+        account.setIsActive(false); account.setSessionVersion(account.getSessionVersion() + 1); accountRepository.save(account);
     }
 
     @Override

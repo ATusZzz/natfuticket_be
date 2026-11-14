@@ -10,6 +10,9 @@ import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.response.CreateStaffResponse;
+import nhom03.natfuticket.dto.response.StaffAccountResponse;
 import nhom03.natfuticket.enums.EventStatusEnum;
 
 import java.util.List;
@@ -34,6 +37,9 @@ public interface EventService {
     EventRevenueResponse getEventRevenue(Long eventId, Long organizerUserId);
     EventStatisticsResponse getEventStatistics(Long eventId, Long organizerUserId, LocalDate from, LocalDate to);
     OrganizerBookingResponse getEventBookings(Long eventId, Long organizerUserId, String keyword, String status, Long ticketTypeId, int page, int size);
+    CreateStaffResponse createStaff(Long eventId, Long organizerUserId, CreateStaffRequest request);
+    List<StaffAccountResponse> getEventStaff(Long eventId, Long organizerUserId);
+    void deactivateStaff(Long eventId, Long accountId, Long organizerUserId);
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     CancelEventResponse cancelEvent(Long eventId, CancelEventRequest request, Long organizerUserId);

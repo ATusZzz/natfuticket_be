@@ -1,0 +1,3 @@
+package nhom03.natfuticket.repository;
+import nhom03.natfuticket.entity.StaffAssignment; import org.springframework.data.jpa.repository.*; import org.springframework.data.repository.query.Param; import java.util.*;
+public interface StaffAssignmentRepository extends JpaRepository<StaffAssignment,Long> { @Query("SELECT a FROM StaffAssignment a JOIN FETCH a.account ac JOIN FETCH ac.user WHERE a.event.eventId=:eventId ORDER BY ac.user.fullName") List<StaffAssignment> findByEventId(@Param("eventId") Long eventId); Optional<StaffAssignment> findByEvent_EventIdAndAccount_AccountId(Long eventId,Long accountId); }

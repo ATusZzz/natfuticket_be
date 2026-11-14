@@ -10,6 +10,9 @@ import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.response.CreateStaffResponse;
+import nhom03.natfuticket.dto.response.StaffAccountResponse;
 import java.time.LocalDate;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
@@ -100,6 +103,15 @@ public class OrganizerEventController {
             @RequestParam(defaultValue = "10") int size, Authentication authentication) {
         return ResponseEntity.ok(eventService.getEventBookings(eventId, currentUserId(authentication), keyword, status, ticketTypeId, page, size));
     }
+    @PostMapping("/{eventId}/staff")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<CreateStaffResponse> createStaff(@PathVariable Long eventId, @Valid @RequestBody CreateStaffRequest request, Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(eventService.createStaff(eventId, currentUserId(authentication), request));
+    }
+    @GetMapping("/{eventId}/staff") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<List<StaffAccountResponse>> getEventStaff(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getEventStaff(eventId, currentUserId(authentication))); }
+    @PostMapping("/{eventId}/staff/{accountId}/deactivate") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<Void> deactivateStaff(@PathVariable Long eventId, @PathVariable Long accountId, Authentication authentication) { eventService.deactivateStaff(eventId, accountId, currentUserId(authentication)); return ResponseEntity.noContent().build(); }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     @PostMapping("/{eventId}/cancel")
