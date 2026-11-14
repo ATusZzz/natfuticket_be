@@ -349,6 +349,164 @@ class AdminApiTests {
                 + "}";
     }
 
+    @Test
+    void bannerCrudAndVersionConflictsAreEnforced() throws Exception {
+        var created =
+                mvc.perform(
+                                admin(post("/api/admin/banners"))
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                banner(
+                                                        -1,
+                                                        "https://example.invalid/image.png",
+                                                        "null",
+                                                        "null")))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        var body = mapper.readTree(created.getResponse().getContentAsString());
+        long id = body.get("id").asLong(), version = body.get("version").asLong();
+        mvc.perform(get("/api/banners"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("Test banner"));
+        mvc.perform(
+                        admin(put("/api/admin/banners/{id}", id))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        banner(
+                                                version,
+                                                "https://example.invalid/new.png",
+                                                "null",
+                                                "null")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(
+                        admin(put("/api/admin/banners/{id}", id))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        banner(
+                                                version,
+                                                "https://example.invalid/stale.png",
+                                                "null",
+                                                "null")))
+                .andExpect(status().isConflict());
+        mvc.perform(
+                        admin(delete("/api/admin/banners/{id}", id))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"version\":"
+                                                + (version + 1)
+                                                + ",\"reason\":\"Kết thúc chiến dịch\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/banners")).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void publicBannersRespectScheduleAndRejectUnsafeUrls() throws Exception {
+        mvc.perform(
+                        admin(post("/api/admin/banners"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        banner(
+                                                -1,
+                                                "https://example.invalid/future.png",
+                                                "\"2099-01-01T00:00:00Z\"",
+                                                "null")))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/banners")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(
+                        admin(post("/api/admin/banners"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(banner(-1, "javascript:alert(1)", "null", "null")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        admin(post("/api/admin/banners"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        banner(
+                                                -1,
+                                                "https://example.invalid/x.png",
+                                                "\"2030-01-02T00:00:00Z\"",
+                                                "\"2030-01-01T00:00:00Z\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void uploadedImageCanBeReadAndInvalidFilesAreRejected() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", bytes);
+        var result =
+                mvc.perform(
+                                multipart("/api/admin/banners/images")
+                                        .file(
+                                                new MockMultipartFile(
+                                                        "file",
+                                                        "test.png",
+                                                        "image/png",
+                                                        bytes.toByteArray()))
+                                        .cookie(adminCookie)
+                                        .with(csrf()))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String url =
+                mapper.readTree(result.getResponse().getContentAsString()).get("imageUrl").asText();
+        mvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+        mvc.perform(
+                        multipart("/api/admin/banners/images")
+                                .file(
+                                        new MockMultipartFile(
+                                                "file",
+                                                "x.svg",
+                                                "image/svg+xml",
+                                                "<svg/>".getBytes()))
+                                .cookie(adminCookie)
+                                .with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/banners/images/not-a-file.png"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void settingsPersistAndStaleUpdateIsRejected() throws Exception {
+        var response =
+                mvc.perform(admin(get("/api/admin/settings")))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        var body = mapper.readTree(response.getResponse().getContentAsString());
+        long version = body.get("version").asLong();
+        String request =
+                "{\"version\":"
+                        + version
+                        + ",\"ticketHoldMinutes\":20,\"maxTicketsPerOrder\":8,\"platformFeePercent\":4.5,\"enableRefunds\":true,\"refundDeadlineHours\":48,\"platformName\":\"Admin"
+                        + " test\",\"supportEmail\":\"help@test.invalid\",\"supportPhone\":\"19001234\",\"maintenanceMode\":false,\"reason\":\"Điều"
+                        + " chỉnh tham số\"}";
+        mvc.perform(
+                        admin(put("/api/admin/settings"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(get("/api/platform-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ticketHoldMinutes").value(20));
+        mvc.perform(
+                        admin(put("/api/admin/settings"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(request))
+                .andExpect(status().isConflict());
+    }
+
     private long booking(String status) {
         return jdbc.queryForObject(
                 "INSERT INTO"
@@ -373,6 +531,41 @@ class AdminApiTests {
                 amount,
                 status,
                 time);
+    }
+
+    @Test
+    void transactionSearchAndDetailDoNotExposeGatewayPayload() throws Exception {
+        long id = payment(booking("CONFIRMED"), "SUCCESS", 123000, "2099-01-02T00:00:00Z");
+        jdbc.update(
+                "UPDATE payments SET gateway_response='private-provider-payload' WHERE"
+                        + " payment_id=?",
+                id);
+        mvc.perform(
+                        admin(get("/api/admin/transactions"))
+                                .param("from", "2099-01-02")
+                                .param("to", "2099-01-02")
+                                .param("status", "SUCCESS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1));
+        mvc.perform(admin(get("/api/admin/transactions/{id}", id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transaction.amount").value(123000))
+                .andExpect(jsonPath("$.transaction.gatewayResponse").doesNotExist());
+        mvc.perform(admin(get("/api/admin/transactions/999999999")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void maintenanceBlocksPublicDataButKeepsAdminAndAuthenticationAvailable() throws Exception {
+        jdbc.update("UPDATE system_settings SET maintenance_mode=true WHERE settings_id=1");
+        mvc.perform(get("/api/events"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(
+                        jsonPath("$.message")
+                                .value("Hệ thống đang bảo trì. Vui lòng quay lại sau."));
+        mvc.perform(get("/api/auth/csrf")).andExpect(status().isNoContent());
+        mvc.perform(admin(get("/api/events"))).andExpect(status().isOk());
+        mvc.perform(admin(get("/api/admin/settings"))).andExpect(status().isOk());
     }
 
     private java.util.concurrent.Callable<Integer> concurrent(
