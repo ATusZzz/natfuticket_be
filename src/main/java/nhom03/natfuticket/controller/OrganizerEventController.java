@@ -8,6 +8,8 @@ import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
+import nhom03.natfuticket.dto.response.EventStatisticsResponse;
+import java.time.LocalDate;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.security.CustomerUserDetails;
@@ -80,6 +82,14 @@ public class OrganizerEventController {
             Authentication authentication
     ) {
         return ResponseEntity.ok(eventService.getEventRevenue(eventId, currentUserId(authentication)));
+    }
+
+    @GetMapping("/{eventId}/statistics")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<EventStatisticsResponse> getEventStatistics(@PathVariable Long eventId,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+            Authentication authentication) {
+        return ResponseEntity.ok(eventService.getEventStatistics(eventId, currentUserId(authentication), from, to));
     }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */

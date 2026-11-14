@@ -12,6 +12,7 @@ import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
+import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.entity.Category;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Image;
@@ -33,6 +34,7 @@ import nhom03.natfuticket.repository.TicketTypeRepository;
 import nhom03.natfuticket.repository.OrganizerRevenueRepository;
 import nhom03.natfuticket.repository.OrganizerRevenueRow;
 import nhom03.natfuticket.repository.SystemSettingsRepository;
+import nhom03.natfuticket.repository.OrganizerStatisticsRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
 import nhom03.natfuticket.service.EventService;
@@ -46,6 +48,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -72,6 +76,7 @@ public class EventServiceImpl implements EventService {
     private final ImageRepository imageRepository;
     private final OrganizerRevenueRepository organizerRevenueRepository;
     private final SystemSettingsRepository systemSettingsRepository;
+    private final OrganizerStatisticsRepository organizerStatisticsRepository;
 
     @Override
     @Transactional
@@ -371,6 +376,27 @@ public class EventServiceImpl implements EventService {
             ));
         }
         return new EventRevenueResponse(eventId, totalRevenue, feePercent, platformFee, netRevenue, shows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EventStatisticsResponse getEventStatistics(Long eventId, Long organizerUserId, LocalDate from, LocalDate to) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem thống kê của sự kiện này.");
+        LocalDate endDate = to == null ? LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")) : to;
+        LocalDate startDate = from == null ? endDate.minusDays(29) : from;
+        if (startDate.isAfter(endDate)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+        ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        Instant fromTime = startDate.atStartOfDay(zone).toInstant();
+        Instant untilTime = endDate.plusDays(1).atStartOfDay(zone).toInstant();
+        var totals = organizerStatisticsRepository.findTotals(eventId);
+        long issued = totals == null || totals.getIssuedQuantity() == null ? 0 : totals.getIssuedQuantity();
+        long sold = totals == null || totals.getSoldQuantity() == null ? 0 : totals.getSoldQuantity();
+        long checked = totals == null || totals.getCheckedInQuantity() == null ? 0 : totals.getCheckedInQuantity();
+        int checkInPercentage = sold == 0 ? 0 : (int) Math.min(100, Math.round(checked * 100.0 / sold));
+        List<EventStatisticsResponse.DailySale> daily = organizerStatisticsRepository.findDailySales(eventId, fromTime, untilTime).stream().map(row -> new EventStatisticsResponse.DailySale(row.getDay(), row.getTicketsSold() == null ? 0 : row.getTicketsSold())).toList();
+        List<EventStatisticsResponse.TicketBreakdown> breakdown = organizerStatisticsRepository.findTicketBreakdown(eventId).stream().map(row -> new EventStatisticsResponse.TicketBreakdown(row.getShowId(), row.getShowName(), row.getTicketTypeId(), row.getTicketTypeName(), row.getSoldQuantity() == null ? 0 : row.getSoldQuantity(), row.getCheckedInQuantity() == null ? 0 : row.getCheckedInQuantity())).toList();
+        return new EventStatisticsResponse(issued, sold, checked, checkInPercentage, daily, breakdown);
     }
 
     @Override

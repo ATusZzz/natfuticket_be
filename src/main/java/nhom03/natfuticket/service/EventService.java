@@ -8,9 +8,11 @@ import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
+import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.enums.EventStatusEnum;
 
 import java.util.List;
+import java.time.LocalDate;
 
 public interface EventService {
     CreateEventResponse createEvent(CreateEventRequest request, Long organizerUserId);
@@ -29,6 +31,7 @@ public interface EventService {
 
     /** UC[27] Ticket revenue from successful payments, grouped by show and ticket type. */
     EventRevenueResponse getEventRevenue(Long eventId, Long organizerUserId);
+    EventStatisticsResponse getEventStatistics(Long eventId, Long organizerUserId, LocalDate from, LocalDate to);
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     CancelEventResponse cancelEvent(Long eventId, CancelEventRequest request, Long organizerUserId);
