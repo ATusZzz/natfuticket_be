@@ -58,6 +58,7 @@ class AdminApiTests {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper mapper;
     @Autowired nhom03.natfuticket.service.AdminUserService userService;
+    @Autowired nhom03.natfuticket.service.AdminEventService eventService;
     private long adminId, customerId, userId;
     private String suffix, customerEmail;
     private Cookie adminCookie, customerCookie;
@@ -290,6 +291,52 @@ class AdminApiTests {
                 "review-" + suffix);
     }
 
+    @Test
+    void approvePendingEventAuditsAndPreservesPublicVisibilityRules() throws Exception {
+        long id = event();
+        mvc.perform(get("/api/events/review-" + suffix)).andExpect(status().isNotFound());
+        mvc.perform(admin(get("/api/admin/events/{id}", id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.event.status").value("PENDING_REVIEW"));
+        mvc.perform(
+                        admin(patch("/api/admin/events/{id}/review", id))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"PUBLISHED\",\"reason\":\"Đủ hồ sơ\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"));
+        mvc.perform(get("/api/events/review-" + suffix)).andExpect(status().isOk());
+        assertEquals(
+                "Đủ hồ sơ",
+                jdbc.queryForObject(
+                        "SELECT reason FROM admin_audit_logs WHERE target_type='EVENT' AND"
+                                + " target_id=?",
+                        String.class,
+                        id));
+        mvc.perform(
+                        admin(patch("/api/admin/events/{id}/review", id))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"decision\":\"REJECTED\",\"reason\":\"Lặp thao tác\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void rejectionRetainsReasonAndStaysPrivate() throws Exception {
+        long id = event();
+        mvc.perform(
+                        admin(patch("/api/admin/events/{id}/review", id))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"decision\":\"REJECTED\",\"reason\":\"Thiếu giấy tờ\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+        mvc.perform(get("/api/events/review-" + suffix)).andExpect(status().isNotFound());
+        mvc.perform(admin(get("/api/admin/events/{id}", id)))
+                .andExpect(jsonPath("$.history[0].reason").value("Thiếu giấy tờ"));
+    }
+
     private String banner(long version, String image, String starts, String ends) {
         return "{\"title\":\"Test banner\",\"imageUrl\":\""
                 + image
@@ -424,4 +471,52 @@ class AdminApiTests {
         }
     }
 
+    @Test
+    @Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void concurrentEventDecisionsCommitOnlyOneAudit() throws Exception {
+        long id = event();
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try {
+            var first =
+                    executor.submit(
+                            concurrent(
+                                    start,
+                                    () ->
+                                            eventService.review(
+                                                    id,
+                                                    new nhom03.natfuticket.dto.request
+                                                            .AdminEventReviewRequest(
+                                                            "PUBLISHED", "Concurrent approve"),
+                                                    adminId)));
+            var other =
+                    executor.submit(
+                            concurrent(
+                                    start,
+                                    () ->
+                                            eventService.review(
+                                                    id,
+                                                    new nhom03.natfuticket.dto.request
+                                                            .AdminEventReviewRequest(
+                                                            "REJECTED", "Concurrent reject"),
+                                                    adminId)));
+            start.countDown();
+            assertEquals(
+                    java.util.Set.of(200, 409),
+                    java.util.Set.of(
+                            first.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                            other.get(20, java.util.concurrent.TimeUnit.SECONDS)));
+            assertEquals(
+                    1,
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM admin_audit_logs WHERE target_type='EVENT' AND"
+                                    + " target_id=?",
+                            Integer.class,
+                            id));
+        } finally {
+            executor.shutdownNow();
+            cleanCommittedFixtures(null, id);
+        }
+    }
 }
