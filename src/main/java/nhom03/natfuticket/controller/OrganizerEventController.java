@@ -6,6 +6,8 @@ import nhom03.natfuticket.dto.request.CancelEventRequest;
 import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
+import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
+import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.security.CustomerUserDetails;
@@ -58,6 +60,26 @@ public class OrganizerEventController {
             Authentication authentication
     ) {
         return ResponseEntity.ok(eventService.getTicketQuantities(eventId, currentUserId(authentication)));
+    }
+
+    /** UC[25] Sales lifecycle and progress for every configured ticket type. */
+    @GetMapping("/{eventId}/ticket-sales-status")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<TicketSalesStatusResponse> getTicketSalesStatuses(
+            @PathVariable Long eventId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(eventService.getTicketSalesStatuses(eventId, currentUserId(authentication)));
+    }
+
+    /** UC[27] Revenue breakdown is restricted to the organizer that owns the event. */
+    @GetMapping("/{eventId}/revenue")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<EventRevenueResponse> getEventRevenue(
+            @PathVariable Long eventId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(eventService.getEventRevenue(eventId, currentUserId(authentication)));
     }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */

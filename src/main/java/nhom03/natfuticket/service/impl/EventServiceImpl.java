@@ -10,6 +10,8 @@ import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.CreateEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
+import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
+import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.entity.Category;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Image;
@@ -28,6 +30,9 @@ import nhom03.natfuticket.repository.ShowRepository;
 import nhom03.natfuticket.repository.ShowRepository.OrganizerShowSummaryRow;
 import nhom03.natfuticket.repository.TicketTypeQuantityRow;
 import nhom03.natfuticket.repository.TicketTypeRepository;
+import nhom03.natfuticket.repository.OrganizerRevenueRepository;
+import nhom03.natfuticket.repository.OrganizerRevenueRow;
+import nhom03.natfuticket.repository.SystemSettingsRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
 import nhom03.natfuticket.service.EventService;
@@ -39,11 +44,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +70,8 @@ public class EventServiceImpl implements EventService {
     private final TicketTypeRepository ticketTypeRepository;
     private final UserRepository userRepository;
     private final ImageRepository imageRepository;
+    private final OrganizerRevenueRepository organizerRevenueRepository;
+    private final SystemSettingsRepository systemSettingsRepository;
 
     @Override
     @Transactional
@@ -283,6 +292,85 @@ public class EventServiceImpl implements EventService {
             ));
         }
         return new TicketQuantityResponse(eventId, shows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TicketSalesStatusResponse getTicketSalesStatuses(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem tình trạng bán vé của sự kiện này.");
+        }
+
+        Instant now = Instant.now();
+        Map<Long, List<TicketSalesStatusResponse.TicketTypeSalesStatus>> ticketTypesByShow = new HashMap<>();
+        for (TicketTypeQuantityRow row : ticketTypeRepository.findTicketQuantitiesByEventId(
+                eventId, now, BookingStatusEnum.PENDING)) {
+            long total = row.getTotalQuantity() == null ? 0 : row.getTotalQuantity();
+            long sold = row.getSoldQuantity() == null ? 0 : row.getSoldQuantity();
+            long remaining = Math.max(0, total - sold);
+            int percentage = total == 0 ? 0 : (int) Math.min(100, Math.round(sold * 100.0 / total));
+            String status = resolveTicketSalesStatus(row.getSaleStartAt(), row.getSaleEndAt(), remaining, now);
+            ticketTypesByShow.computeIfAbsent(row.getShowId(), ignored -> new ArrayList<>()).add(
+                    new TicketSalesStatusResponse.TicketTypeSalesStatus(
+                            row.getTicketTypeId(), row.getTicketTypeName(), row.getSaleStartAt(), row.getSaleEndAt(),
+                            total, sold, remaining, percentage, status
+                    )
+            );
+        }
+
+        List<TicketSalesStatusResponse.ShowTicketSalesStatus> shows = new ArrayList<>();
+        for (Show show : showRepository.findAllByEventId(eventId)) {
+            shows.add(new TicketSalesStatusResponse.ShowTicketSalesStatus(
+                    show.getShowId(), show.getShowName(), show.getStartTime(), show.getVenue().getName(),
+                    ticketTypesByShow.getOrDefault(show.getShowId(), List.of())
+            ));
+        }
+        return new TicketSalesStatusResponse(eventId, shows);
+    }
+
+    private static String resolveTicketSalesStatus(Instant saleStartAt, Instant saleEndAt, long remaining, Instant now) {
+        if (saleStartAt != null && now.isBefore(saleStartAt)) return "NOT_OPEN";
+        if (saleEndAt != null && !now.isBefore(saleEndAt)) return "ENDED";
+        if (remaining <= 0) return "SOLD_OUT";
+        return "OPEN";
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EventRevenueResponse getEventRevenue(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem doanh thu của sự kiện này.");
+        }
+
+        Map<Long, List<EventRevenueResponse.TicketTypeRevenue>> ticketTypesByShow = new HashMap<>();
+        Map<Long, OrganizerRevenueRow> showHeaders = new LinkedHashMap<>();
+        BigDecimal totalRevenue = BigDecimal.ZERO;
+        for (OrganizerRevenueRow row : organizerRevenueRepository.findRevenueByEventId(eventId)) {
+            BigDecimal revenue = row.getRevenue() == null ? BigDecimal.ZERO : row.getRevenue();
+            totalRevenue = totalRevenue.add(revenue);
+            showHeaders.putIfAbsent(row.getShowId(), row);
+            ticketTypesByShow.computeIfAbsent(row.getShowId(), ignored -> new ArrayList<>()).add(
+                    new EventRevenueResponse.TicketTypeRevenue(row.getTicketTypeId(), row.getTicketTypeName(), revenue)
+            );
+        }
+
+        BigDecimal feePercent = systemSettingsRepository.findById(1L)
+                .map(settings -> settings.getPlatformFeePercent())
+                .orElse(BigDecimal.ZERO);
+        BigDecimal platformFee = totalRevenue.multiply(feePercent).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+        BigDecimal netRevenue = totalRevenue.subtract(platformFee);
+        List<EventRevenueResponse.ShowRevenue> shows = new ArrayList<>();
+        for (OrganizerRevenueRow header : showHeaders.values()) {
+            shows.add(new EventRevenueResponse.ShowRevenue(
+                    header.getShowId(), header.getShowName(), header.getVenueName(),
+                    ticketTypesByShow.getOrDefault(header.getShowId(), List.of())
+            ));
+        }
+        return new EventRevenueResponse(eventId, totalRevenue, feePercent, platformFee, netRevenue, shows);
     }
 
     @Override
