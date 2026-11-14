@@ -1,6 +1,6 @@
 # Admin System & Core Setup
 
-Phần triển khai được chia thành bốn nhánh/PR nối tiếp: `feat/tlcn-14-user-permissions` → `feat/tlcn-15-event-review` → `feat/tlcn-16-transactions-settings-banners` → `feat/tlcn-17-platform-revenue`. Review và merge theo thứ tự này; sau khi PR trước merge, chuyển base PR kế tiếp về develop. Dùng Create a merge commit để giữ lịch sử phụ thuộc; nếu squash/rebase, cần cập nhật lại chuỗi nhánh trước khi merge tiếp. Giữ package hiện có `nhom03.natfuticket`; các controller chỉ gọi interface service, nghiệp vụ đặt trong `service/impl`, truy vấn đặt tại repository, dữ liệu vào/ra dùng DTO.
+Phần triển khai được chia thành bốn nhánh/PR nối tiếp: `feat/tlcn-14-user-permissions` → `feat/tlcn-15-event-review` → `feat/tlcn-16-transactions-settings-banners` → `feat/tlcn-17-platform-revenue`. Review và merge theo thứ tự này; tất cả PR lấy develop làm base; sau khi PR trước merge, diff PR kế tiếp tự thu gọn. Dùng Create a merge commit để giữ lịch sử phụ thuộc; nếu squash/rebase, cần cập nhật lại chuỗi nhánh trước khi merge tiếp. Giữ package hiện có `nhom03.natfuticket`; các controller chỉ gọi interface service, nghiệp vụ đặt trong `service/impl`, truy vấn đặt tại repository, dữ liệu vào/ra dùng DTO.
 
 ## Cấu trúc
 
@@ -152,4 +152,4 @@ Khai báo multipart trùng của main được thống nhất ở 5 MB/file và 
 
 ## Nhánh tích hợp develop
 
-Luồng làm việc thống nhất ngày 14/11/2026: nhánh tính năng → PR/review → develop → kiểm tra tích hợp → PR/review → main. PR TLCN-14 lấy develop làm base; các PR 15–17 tiếp tục lấy nhánh nhiệm vụ trước làm base để review riêng. Khi PR trước đã merge vào develop bằng Create a merge commit, đổi base PR kế tiếp về develop. Chỉ tạo PR develop → main sau khi nhóm xác nhận bản tích hợp ổn. Các nhiệm vụ mới bắt đầu từ develop đã cập nhật.
+Luồng làm việc thống nhất ngày 14/11/2026: nhánh tính năng → PR/review → develop → kiểm tra tích hợp → PR/review → main. Cả bốn PR TLCN-14 đến TLCN-17 đều lấy develop làm base. Các nhánh vẫn kế thừa code nên cần review và merge đúng thứ tự 14 → 15 → 16 → 17 bằng Create a merge commit; khi phần trước đã merge, diff PR kế tiếp tự thu gọn. Trước khi phần trước merge, PR sau còn hiển thị cả code các nhiệm vụ trước. Chỉ tạo PR develop → main sau khi nhóm xác nhận bản tích hợp ổn. Các nhiệm vụ mới bắt đầu từ develop đã cập nhật.
