@@ -30,7 +30,8 @@ import java.time.Instant;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(
         assignableTypes = {
-            AdminUserController.class
+            AdminUserController.class,
+            AdminEventController.class
         })
 public class AdminExceptionHandler extends GlobalExceptionHandler {
     @ExceptionHandler({
