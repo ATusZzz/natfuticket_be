@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import nhom03.natfuticket.dto.request.CancelEventRequest;
 import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.security.CustomerUserDetails;
@@ -47,6 +48,16 @@ public class OrganizerEventController {
             }
         }
         return ResponseEntity.ok(eventService.getOrganizerEvents(currentUserId(authentication), statusEnum));
+    }
+
+    /** UC[24] Inventory is restricted to the logged-in organizer's own event. */
+    @GetMapping("/{eventId}/ticket-quantity")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<TicketQuantityResponse> getTicketQuantities(
+            @PathVariable Long eventId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(eventService.getTicketQuantities(eventId, currentUserId(authentication)));
     }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
