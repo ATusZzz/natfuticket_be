@@ -35,6 +35,7 @@ import java.time.Instant;
             AdminSettingsController.class,
             AdminBannerController.class,
             AdminTransactionController.class,
+            AdminReportController.class,
             BannerController.class,
             BannerImageController.class,
             PlatformConfigController.class

@@ -507,6 +507,23 @@ class AdminApiTests {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void reportsRejectInvalidOrUnboundedPeriods() throws Exception {
+        for (String[] range :
+                new String[][] {
+                    {"2099-02-30", "2099-03-01"},
+                    {"2099-02-02", "2099-02-01"},
+                    {"2097-01-01", "2099-01-01"}
+                }) {
+            mvc.perform(
+                            admin(get("/api/admin/revenue"))
+                                    .param("from", range[0])
+                                    .param("to", range[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+    }
+
     private long booking(String status) {
         return jdbc.queryForObject(
                 "INSERT INTO"
@@ -534,6 +551,37 @@ class AdminApiTests {
     }
 
     @Test
+    void revenueCountsPaymentsOnceAndUsesVietnamDayBoundary() throws Exception {
+        long paid = booking("CONFIRMED"), refunded = booking("REFUNDED");
+        payment(paid, "SUCCESS", 100000, "2099-01-01T17:00:00Z");
+        payment(refunded, "SUCCESS", 200000, "2099-01-02T16:59:59Z");
+        payment(paid, "FAILED", 999999, "2099-01-02T10:00:00Z");
+        payment(paid, "SUCCESS", 500, "2099-01-01T16:59:59Z");
+        payment(paid, "SUCCESS", 700, "2099-01-02T17:00:00Z");
+        Integer ticketType =
+                jdbc.queryForObject("SELECT min(ticket_type_id) FROM ticket_types", Integer.class);
+        jdbc.update(
+                "INSERT INTO"
+                        + " booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal)"
+                        + " VALUES (?,?,2,100,200),(?,?,3,100,300)",
+                paid,
+                ticketType,
+                paid,
+                ticketType);
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("from", "2099-01-02")
+                                .param("to", "2099-01-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grossAmount").value(300000))
+                .andExpect(jsonPath("$.refundedBookingAmount").value(200000))
+                .andExpect(jsonPath("$.netSales").value(100000))
+                .andExpect(jsonPath("$.successfulPayments").value(2))
+                .andExpect(jsonPath("$.ticketsSold").value(5))
+                .andExpect(jsonPath("$.daily[0].day").value("2099-01-02"));
+    }
+
+    @Test
     void transactionSearchAndDetailDoNotExposeGatewayPayload() throws Exception {
         long id = payment(booking("CONFIRMED"), "SUCCESS", 123000, "2099-01-02T00:00:00Z");
         jdbc.update(
@@ -556,6 +604,18 @@ class AdminApiTests {
     }
 
     @Test
+    void dashboardUsesDatabaseCounts() throws Exception {
+        long before =
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM events WHERE status='PENDING_REVIEW'", Long.class);
+        event();
+        mvc.perform(admin(get("/api/admin/dashboard")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingEvents").value(before + 1))
+                .andExpect(jsonPath("$.month.daily").isArray());
+    }
+
+    @Test
     void maintenanceBlocksPublicDataButKeepsAdminAndAuthenticationAvailable() throws Exception {
         jdbc.update("UPDATE system_settings SET maintenance_mode=true WHERE settings_id=1");
         mvc.perform(get("/api/events"))
@@ -566,6 +626,39 @@ class AdminApiTests {
         mvc.perform(get("/api/auth/csrf")).andExpect(status().isNoContent());
         mvc.perform(admin(get("/api/events"))).andExpect(status().isOk());
         mvc.perform(admin(get("/api/admin/settings"))).andExpect(status().isOk());
+    }
+
+    @Test
+    void feesAndTransferredPayoutsUseTheirOwnRecordedDates() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            long eventId =
+                    jdbc.queryForObject(
+                            "INSERT INTO events(organizer_id,category_id,title,slug,status) VALUES"
+                                    + " (?,(SELECT min(category_id) FROM categories),'Settlement"
+                                    + " test',?,'PUBLISHED') RETURNING event_id",
+                            Long.class,
+                            userId,
+                            "settlement-" + UUID.randomUUID());
+            String status = i == 1 ? "PROCESSING" : i == 2 ? "REJECTED" : "COMPLETED";
+            jdbc.update(
+                    "INSERT INTO"
+                        + " payouts(event_id,payout_code,total_revenue,platform_fee,net_amount,status,created_at,transferred_at)"
+                        + " VALUES (?,?,1000,?,?,?,CAST(? AS timestamptz),'2099-01-02T15:00:00Z')",
+                    eventId,
+                    "PO-" + UUID.randomUUID(),
+                    (i + 1) * 10,
+                    1000 - (i + 1) * 10,
+                    status,
+                    i == 3 ? "2098-12-01T00:00:00Z" : "2099-01-01T17:00:00Z");
+        }
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("from", "2099-01-02")
+                                .param("to", "2099-01-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedPlatformFees").value(30))
+                .andExpect(jsonPath("$.paidOutAmount").value(1950))
+                .andExpect(jsonPath("$.settlements.length()").value(3));
     }
 
     private java.util.concurrent.Callable<Integer> concurrent(
