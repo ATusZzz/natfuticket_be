@@ -9,6 +9,7 @@ import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import java.time.LocalDate;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
@@ -90,6 +91,14 @@ public class OrganizerEventController {
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
             Authentication authentication) {
         return ResponseEntity.ok(eventService.getEventStatistics(eventId, currentUserId(authentication), from, to));
+    }
+    @GetMapping("/{eventId}/bookings")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<OrganizerBookingResponse> getEventBookings(@PathVariable Long eventId,
+            @RequestParam(defaultValue = "") String keyword, @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long ticketTypeId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size, Authentication authentication) {
+        return ResponseEntity.ok(eventService.getEventBookings(eventId, currentUserId(authentication), keyword, status, ticketTypeId, page, size));
     }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */

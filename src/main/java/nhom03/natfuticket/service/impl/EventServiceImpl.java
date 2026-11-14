@@ -13,6 +13,7 @@ import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import nhom03.natfuticket.entity.Category;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Image;
@@ -35,6 +36,7 @@ import nhom03.natfuticket.repository.OrganizerRevenueRepository;
 import nhom03.natfuticket.repository.OrganizerRevenueRow;
 import nhom03.natfuticket.repository.SystemSettingsRepository;
 import nhom03.natfuticket.repository.OrganizerStatisticsRepository;
+import nhom03.natfuticket.repository.OrganizerBookingRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
 import nhom03.natfuticket.service.EventService;
@@ -59,6 +61,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 
 @Slf4j
 @Service
@@ -77,6 +80,7 @@ public class EventServiceImpl implements EventService {
     private final OrganizerRevenueRepository organizerRevenueRepository;
     private final SystemSettingsRepository systemSettingsRepository;
     private final OrganizerStatisticsRepository organizerStatisticsRepository;
+    private final OrganizerBookingRepository organizerBookingRepository;
 
     @Override
     @Transactional
@@ -397,6 +401,16 @@ public class EventServiceImpl implements EventService {
         List<EventStatisticsResponse.DailySale> daily = organizerStatisticsRepository.findDailySales(eventId, fromTime, untilTime).stream().map(row -> new EventStatisticsResponse.DailySale(row.getDay(), row.getTicketsSold() == null ? 0 : row.getTicketsSold())).toList();
         List<EventStatisticsResponse.TicketBreakdown> breakdown = organizerStatisticsRepository.findTicketBreakdown(eventId).stream().map(row -> new EventStatisticsResponse.TicketBreakdown(row.getShowId(), row.getShowName(), row.getTicketTypeId(), row.getTicketTypeName(), row.getSoldQuantity() == null ? 0 : row.getSoldQuantity(), row.getCheckedInQuantity() == null ? 0 : row.getCheckedInQuantity())).toList();
         return new EventStatisticsResponse(issued, sold, checked, checkInPercentage, daily, breakdown);
+    }
+    @Override
+    @Transactional(readOnly = true)
+    public OrganizerBookingResponse getEventBookings(Long eventId, Long organizerUserId, String keyword, String status, Long ticketTypeId, int page, int size) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem đơn đặt vé của sự kiện này.");
+        if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin phân trang không hợp lệ.");
+        var result = organizerBookingRepository.search(eventId, keyword == null ? "" : keyword.trim(), status == null || status.isBlank() ? null : status, ticketTypeId, PageRequest.of(page, size));
+        var items = result.getContent().stream().map(row -> new OrganizerBookingResponse.Item(row.getBookingId(), row.getBookingCode(), row.getContactName(), row.getContactEmail(), row.getContactPhone(), row.getBookingDate(), row.getBookingStatus(), row.getTotalAmount(), row.getTicketQuantity() == null ? 0 : row.getTicketQuantity(), row.getTicketTypes())).toList();
+        return new OrganizerBookingResponse(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
     }
 
     @Override
