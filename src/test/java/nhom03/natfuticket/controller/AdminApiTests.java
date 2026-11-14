@@ -1,0 +1,427 @@
+package nhom03.natfuticket.controller;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import jakarta.servlet.http.Cookie;
+
+import nhom03.natfuticket.enums.RoleEnum;
+import nhom03.natfuticket.security.JwtService;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.ObjectMapper;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.util.UUID;
+
+import javax.imageio.ImageIO;
+
+// Explicit opt-in; never uses the team's DB or a developer's .env.
+@EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
+@SpringBootTest(
+        properties = {
+            "spring.datasource.url=jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev",
+            "spring.datasource.username=natfu_verify",
+            "spring.datasource.password=",
+            "spring.mail.username=test@example.invalid",
+            "spring.mail.password=test-only",
+            "spring.data.redis.url=redis://127.0.0.1:1",
+            "spring.config.import=",
+            "cloudinary.cloud-name=test-only",
+            "cloudinary.api-key=test-only",
+            "cloudinary.api-secret=test-only",
+            "app.jwt.secret.access=admin-tests-only-access-key-at-least-32-bytes",
+            "app.jwt.secret.refresh=admin-tests-only-refresh-key-at-least-32-bytes",
+            "spring.jpa.show-sql=false",
+            "app.banners.storage-dir=./target/admin-test-images"
+        })
+@AutoConfigureMockMvc
+@Transactional
+class AdminApiTests {
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired JwtService jwt;
+    @Autowired ObjectMapper mapper;
+    @Autowired nhom03.natfuticket.service.AdminUserService userService;
+    private long adminId, customerId, userId;
+    private String suffix, customerEmail;
+    private Cookie adminCookie, customerCookie;
+
+    @BeforeEach
+    void fixture() {
+        suffix = UUID.randomUUID().toString();
+        adminId = account("admin-" + suffix + "@test.invalid", "ADMIN");
+        customerEmail = "customer-" + suffix + "@test.invalid";
+        customerId = account(customerEmail, "CUSTOMER");
+        userId =
+                jdbc.queryForObject(
+                        "INSERT INTO users(account_id, full_name) VALUES (?, 'Admin Test Customer')"
+                                + " RETURNING user_id",
+                        Long.class,
+                        customerId);
+        adminCookie = token(adminId, "admin-" + suffix + "@test.invalid", RoleEnum.ADMIN);
+        customerCookie = token(customerId, customerEmail, RoleEnum.CUSTOMER);
+    }
+
+    private long account(String email, String role) {
+        return jdbc.queryForObject(
+                "INSERT INTO accounts(email,password_hash,role,is_active,is_email_verified) VALUES"
+                        + " (?,'test-only-hash',?,true,true) RETURNING account_id",
+                Long.class,
+                email,
+                role);
+    }
+
+    private Cookie token(long id, String email, RoleEnum role) {
+        return new Cookie("access_token", jwt.generateAccessToken(id, email, role, 0));
+    }
+
+    private MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder request) {
+        return request.cookie(adminCookie);
+    }
+
+    @Test
+    void guestAndEveryNonAdminRoleAreDeniedWithErrorResponse() throws Exception {
+        for (String path :
+                new String[] {
+                    "/api/admin/users",
+                    "/api/admin/events",
+                    "/api/admin/settings",
+                    "/api/admin/banners",
+                    "/api/admin/transactions",
+                    "/api/admin/revenue",
+                    "/api/admin/dashboard"
+                }) {
+            mvc.perform(get(path))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.status").value(401))
+                    .andExpect(jsonPath("$.path").value(path));
+            for (RoleEnum role :
+                    new RoleEnum[] {RoleEnum.CUSTOMER, RoleEnum.ORGANIZER, RoleEnum.STAFF}) {
+                jdbc.update(
+                        "UPDATE accounts SET role=? WHERE account_id=?", role.name(), customerId);
+                mvc.perform(get(path).cookie(token(customerId, customerEmail, role)))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.status").value(403));
+            }
+        }
+    }
+
+    @Test
+    void csrfIsRequiredEvenForAdmin() throws Exception {
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/status", customerId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"active\":false,\"reason\":\"test\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("CSRF token thiếu hoặc không hợp lệ"));
+    }
+
+    @Test
+    void usersAreFilteredAndSecretsNeverAppear() throws Exception {
+        mvc.perform(
+                        admin(get("/api/admin/users"))
+                                .param("q", customerEmail)
+                                .param("role", "CUSTOMER")
+                                .param("active", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].email").value(customerEmail))
+                .andExpect(jsonPath("$.items[0].fullName").value("Admin Test Customer"))
+                .andExpect(jsonPath("$.items[0].passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.items[0].refreshTokens").doesNotExist());
+    }
+
+    @Test
+    void userFilterEscapesSqlWildcards() throws Exception {
+        mvc.perform(admin(get("/api/admin/users")).param("q", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void invalidPagingAndPathUseExistingErrorShape() throws Exception {
+        mvc.perform(admin(get("/api/admin/users")).param("size", "51"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.size").exists());
+        mvc.perform(admin(get("/api/admin/users/not-a-number")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.path").value("/api/admin/users/not-a-number"));
+        mvc.perform(admin(get("/api/admin/users/999999999")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Không tìm thấy tài khoản."));
+    }
+
+    @Test
+    void lockingUserRevokesSessionsAndAuditsAtomically() throws Exception {
+        jdbc.update(
+                "INSERT INTO refresh_tokens(account_id,refresh_token,expiry_date) VALUES"
+                        + " (?,?,'2099-01-01')",
+                customerId,
+                "test-token-" + suffix);
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/status", customerId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"active\":false,\"reason\":\"Kiểm tra khóa\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+        assertEquals(
+                1L,
+                jdbc.queryForObject(
+                        "SELECT session_version FROM accounts WHERE account_id=?",
+                        Long.class,
+                        customerId));
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM refresh_tokens WHERE account_id=?",
+                        Integer.class,
+                        customerId));
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM admin_audit_logs WHERE target_type='ACCOUNT' AND"
+                                + " target_id=?",
+                        Integer.class,
+                        customerId));
+        mvc.perform(get("/api/auth/me").cookie(customerCookie))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/status", customerId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"active\":true,\"reason\":\"Mở lại\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
+    void roleChangePersistsAndInvalidatesOldToken() throws Exception {
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/role", customerId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"role\":\"ORGANIZER\",\"reason\":\"Phân công tổ"
+                                                + " chức\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ORGANIZER"));
+        assertEquals(
+                "ORGANIZER",
+                jdbc.queryForObject(
+                        "SELECT role FROM accounts WHERE account_id=?", String.class, customerId));
+        mvc.perform(get("/api/auth/me").cookie(customerCookie))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void selfLockAndSelfDemotionAreRejected() throws Exception {
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/status", adminId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"active\":false,\"reason\":\"test\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/role", adminId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"role\":\"CUSTOMER\",\"reason\":\"test\"}"))
+                .andExpect(status().isConflict());
+        assertEquals(
+                "ADMIN",
+                jdbc.queryForObject(
+                        "SELECT role FROM accounts WHERE account_id=?", String.class, adminId));
+    }
+
+    @Test
+    void unverifiedAccountCannotBecomeAdmin() throws Exception {
+        jdbc.update("UPDATE accounts SET is_email_verified=false WHERE account_id=?", customerId);
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/role", customerId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"role\":\"ADMIN\",\"reason\":\"test\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void malformedJsonAndMissingReasonAreBadRequests() throws Exception {
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/role", customerId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"role\":\"ROOT\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Bad Request"));
+        mvc.perform(
+                        admin(patch("/api/admin/users/{id}/status", customerId))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"active\":false,\"reason\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.reason").exists());
+    }
+
+    private long event() {
+        return jdbc.queryForObject(
+                "INSERT INTO events(organizer_id,category_id,title,slug,status) VALUES (?,(SELECT"
+                        + " min(category_id) FROM categories),? ,?,'PENDING_REVIEW') RETURNING"
+                        + " event_id",
+                Long.class,
+                userId,
+                "Review " + suffix,
+                "review-" + suffix);
+    }
+
+    private String banner(long version, String image, String starts, String ends) {
+        return "{\"title\":\"Test banner\",\"imageUrl\":\""
+                + image
+                + "\",\"targetUrl\":\"/tim-kiem-su-kien\",\"enabled\":true,\"sortOrder\":1,\"reason\":\"Test\",\"version\":"
+                + (version < 0 ? "null" : version)
+                + ",\"startsAt\":"
+                + starts
+                + ",\"endsAt\":"
+                + ends
+                + "}";
+    }
+
+    private long booking(String status) {
+        return jdbc.queryForObject(
+                "INSERT INTO"
+                    + " bookings(user_id,booking_code,contact_name,contact_email,contact_phone,expires_at,status,subtotal,total_amount)"
+                    + " VALUES (?,?, 'Test',?,'0901234567','2099-02-01',?,100000,100000) RETURNING"
+                    + " booking_id",
+                Long.class,
+                userId,
+                "BK-" + UUID.randomUUID(),
+                customerEmail,
+                status);
+    }
+
+    private long payment(long booking, String status, int amount, String time) {
+        return jdbc.queryForObject(
+                "INSERT INTO"
+                    + " payments(booking_id,transaction_code,payment_method,amount,status,payment_time)"
+                    + " VALUES (?,?,'VNPAY',?,?,CAST(? AS timestamptz)) RETURNING payment_id",
+                Long.class,
+                booking,
+                "TX-" + UUID.randomUUID(),
+                amount,
+                status,
+                time);
+    }
+
+    private java.util.concurrent.Callable<Integer> concurrent(
+            java.util.concurrent.CountDownLatch start, Runnable operation) {
+        return () -> {
+            var context =
+                    org.springframework.security.core.context.SecurityContextHolder
+                            .createEmptyContext();
+            context.setAuthentication(
+                    new org.springframework.security.authentication
+                            .UsernamePasswordAuthenticationToken(
+                            "admin-test",
+                            null,
+                            java.util.List.of(
+                                    new org.springframework.security.core.authority
+                                            .SimpleGrantedAuthority("ROLE_ADMIN"))));
+            org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+            try {
+                assertTrue(start.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                operation.run();
+                return 200;
+            } catch (org.springframework.web.server.ResponseStatusException ex) {
+                return ex.getStatusCode().value();
+            } finally {
+                org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            }
+        };
+    }
+
+    private void cleanCommittedFixtures(Long secondAdmin, Long eventId) {
+        jdbc.update(
+                "DELETE FROM admin_audit_logs WHERE actor_account_id=? OR actor_account_id=?",
+                adminId,
+                secondAdmin == null ? adminId : secondAdmin);
+        if (eventId != null) jdbc.update("DELETE FROM events WHERE event_id=?", eventId);
+        jdbc.update(
+                "DELETE FROM refresh_tokens WHERE account_id IN (?, ?, ?)",
+                adminId,
+                customerId,
+                secondAdmin == null ? adminId : secondAdmin);
+        jdbc.update("DELETE FROM users WHERE account_id=?", customerId);
+        jdbc.update(
+                "DELETE FROM accounts WHERE account_id IN (?, ?, ?)",
+                adminId,
+                customerId,
+                secondAdmin == null ? adminId : secondAdmin);
+    }
+
+    @Test
+    @Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void concurrentAdminLocksCannotUseAnAlreadyRevokedAuthority() throws Exception {
+        long second = account("second-" + suffix + "@test.invalid", "ADMIN");
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try {
+            var first =
+                    executor.submit(
+                            concurrent(
+                                    start,
+                                    () ->
+                                            userService.changeStatus(
+                                                    second,
+                                                    new nhom03.natfuticket.dto.request
+                                                            .AdminUserStatusRequest(
+                                                            false, "Concurrent test"),
+                                                    adminId)));
+            var other =
+                    executor.submit(
+                            concurrent(
+                                    start,
+                                    () ->
+                                            userService.changeStatus(
+                                                    adminId,
+                                                    new nhom03.natfuticket.dto.request
+                                                            .AdminUserStatusRequest(
+                                                            false, "Concurrent test"),
+                                                    second)));
+            start.countDown();
+            assertEquals(
+                    java.util.Set.of(200, 403),
+                    java.util.Set.of(
+                            first.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                            other.get(20, java.util.concurrent.TimeUnit.SECONDS)));
+            assertEquals(
+                    1,
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM accounts WHERE account_id IN (?,?) AND"
+                                    + " is_active=true",
+                            Integer.class,
+                            adminId,
+                            second));
+        } finally {
+            executor.shutdownNow();
+            cleanCommittedFixtures(second, null);
+        }
+    }
+
+}
