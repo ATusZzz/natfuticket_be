@@ -9,6 +9,7 @@ import nhom03.natfuticket.dto.request.CreateEventRequest.TicketTypeRequest;
 import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.CreateEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.entity.Category;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Image;
@@ -17,6 +18,7 @@ import nhom03.natfuticket.entity.TicketType;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.entity.Venue;
 import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.enums.ImageTypeEnum;
 import nhom03.natfuticket.enums.ShowStatusEnum;
 import nhom03.natfuticket.repository.CategoryRepository;
@@ -24,6 +26,7 @@ import nhom03.natfuticket.repository.EventRepository;
 import nhom03.natfuticket.repository.ImageRepository;
 import nhom03.natfuticket.repository.ShowRepository;
 import nhom03.natfuticket.repository.ShowRepository.OrganizerShowSummaryRow;
+import nhom03.natfuticket.repository.TicketTypeQuantityRow;
 import nhom03.natfuticket.repository.TicketTypeRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
@@ -247,6 +250,39 @@ public class EventServiceImpl implements EventService {
             ));
         }
         return responses;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TicketQuantityResponse getTicketQuantities(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem số lượng vé của sự kiện này.");
+        }
+
+        Map<Long, List<TicketQuantityResponse.TicketTypeQuantity>> ticketTypesByShow = new HashMap<>();
+        for (TicketTypeQuantityRow row : ticketTypeRepository.findTicketQuantitiesByEventId(
+                eventId, Instant.now(), BookingStatusEnum.PENDING)) {
+            long total = row.getTotalQuantity() == null ? 0 : row.getTotalQuantity();
+            long sold = row.getSoldQuantity() == null ? 0 : row.getSoldQuantity();
+            long held = row.getHeldQuantity() == null ? 0 : row.getHeldQuantity();
+            ticketTypesByShow.computeIfAbsent(row.getShowId(), ignored -> new ArrayList<>()).add(
+                    new TicketQuantityResponse.TicketTypeQuantity(
+                            row.getTicketTypeId(), row.getTicketTypeName(), total, sold, held,
+                            Math.max(0, total - sold - held)
+                    )
+            );
+        }
+
+        List<TicketQuantityResponse.ShowTicketQuantity> shows = new ArrayList<>();
+        for (Show show : showRepository.findAllByEventId(eventId)) {
+            shows.add(new TicketQuantityResponse.ShowTicketQuantity(
+                    show.getShowId(), show.getShowName(), show.getStartTime(), show.getVenue().getName(),
+                    ticketTypesByShow.getOrDefault(show.getShowId(), List.of())
+            ));
+        }
+        return new TicketQuantityResponse(eventId, shows);
     }
 
     @Override

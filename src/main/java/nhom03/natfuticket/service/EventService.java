@@ -5,6 +5,7 @@ import nhom03.natfuticket.dto.request.CreateEventRequest;
 import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.CreateEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.enums.EventStatusEnum;
 
 import java.util.List;
@@ -17,6 +18,9 @@ public interface EventService {
 
     /** UC[23] Truy vấn danh sách sự kiện thuộc quyền quản lý của Organizer (có lọc theo trạng thái). */
     List<OrganizerEventResponse> getOrganizerEvents(Long organizerUserId, EventStatusEnum status);
+
+    /** UC[24] Displays issued, sold, active-held and available tickets by show/type. */
+    TicketQuantityResponse getTicketQuantities(Long eventId, Long organizerUserId);
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     CancelEventResponse cancelEvent(Long eventId, CancelEventRequest request, Long organizerUserId);
