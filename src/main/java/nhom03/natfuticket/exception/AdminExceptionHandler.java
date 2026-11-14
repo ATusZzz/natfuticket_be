@@ -31,7 +31,13 @@ import java.time.Instant;
 @RestControllerAdvice(
         assignableTypes = {
             AdminUserController.class,
-            AdminEventController.class
+            AdminEventController.class,
+            AdminSettingsController.class,
+            AdminBannerController.class,
+            AdminTransactionController.class,
+            BannerController.class,
+            BannerImageController.class,
+            PlatformConfigController.class
         })
 public class AdminExceptionHandler extends GlobalExceptionHandler {
     @ExceptionHandler({
