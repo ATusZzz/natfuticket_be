@@ -11,6 +11,7 @@ public interface OrganizerStatisticsRepository extends Repository<Ticket, Long> 
     interface DailySales { String getDay(); Long getTicketsSold(); }
     interface TicketBreakdown { Long getShowId(); String getShowName(); Long getTicketTypeId(); String getTicketTypeName(); Long getSoldQuantity(); Long getCheckedInQuantity(); }
     interface Totals { Long getIssuedQuantity(); Long getSoldQuantity(); Long getCheckedInQuantity(); }
+    interface CheckInTotals { Long getValidTickets(); Long getCheckedInTickets(); }
 
     @Query(value = """
             SELECT to_char(p.payment_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM') AS "day",
@@ -43,4 +44,6 @@ public interface OrganizerStatisticsRepository extends Repository<Ticket, Long> 
             FROM ticket_types tt JOIN shows s ON s.show_id = tt.show_id WHERE s.event_id = :eventId
             """, nativeQuery = true)
     Totals findTotals(@Param("eventId") Long eventId);
+    @Query(value="SELECT COALESCE(SUM(CASE WHEN t.status IN ('VALID','USED') THEN 1 ELSE 0 END),0) AS \"validTickets\", COALESCE(SUM(CASE WHEN t.status='USED' THEN 1 ELSE 0 END),0) AS \"checkedInTickets\" FROM tickets t JOIN shows s ON s.show_id=t.show_id WHERE s.event_id=:eventId",nativeQuery=true)
+    CheckInTotals findCheckInTotals(@Param("eventId") Long eventId);
 }

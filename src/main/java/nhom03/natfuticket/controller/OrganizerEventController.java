@@ -13,6 +13,7 @@ import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
 import nhom03.natfuticket.dto.response.StaffAccountResponse;
+import nhom03.natfuticket.dto.response.CheckInProgressResponse;
 import java.time.LocalDate;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
@@ -112,6 +113,8 @@ public class OrganizerEventController {
     public ResponseEntity<List<StaffAccountResponse>> getEventStaff(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getEventStaff(eventId, currentUserId(authentication))); }
     @PostMapping("/{eventId}/staff/{accountId}/deactivate") @PreAuthorize("hasRole('ORGANIZER')")
     public ResponseEntity<Void> deactivateStaff(@PathVariable Long eventId, @PathVariable Long accountId, Authentication authentication) { eventService.deactivateStaff(eventId, accountId, currentUserId(authentication)); return ResponseEntity.noContent().build(); }
+    @GetMapping("/{eventId}/check-in-progress") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<CheckInProgressResponse> getCheckInProgress(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getCheckInProgress(eventId, currentUserId(authentication))); }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     @PostMapping("/{eventId}/cancel")

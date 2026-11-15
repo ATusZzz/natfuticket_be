@@ -17,6 +17,7 @@ import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
 import nhom03.natfuticket.dto.response.StaffAccountResponse;
+import nhom03.natfuticket.dto.response.CheckInProgressResponse;
 import nhom03.natfuticket.entity.Category;
 import nhom03.natfuticket.entity.Account;
 import nhom03.natfuticket.entity.StaffAssignment;
@@ -451,6 +452,12 @@ public class EventServiceImpl implements EventService {
         Account account = accountRepository.findById(accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản nhân viên."));
         if (account.getRole() != RoleEnum.STAFF) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tài khoản được chọn không phải nhân viên.");
         account.setIsActive(false); account.setSessionVersion(account.getSessionVersion() + 1); accountRepository.save(account);
+    }
+    @Override @Transactional(readOnly=true)
+    public CheckInProgressResponse getCheckInProgress(Long eventId, Long organizerUserId) {
+        Event event=eventRepository.findById(eventId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy sự kiện."));
+        if(!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Bạn không có quyền xem tiến độ soát vé của sự kiện này.");
+        var totals=organizerStatisticsRepository.findCheckInTotals(eventId); long valid=totals.getValidTickets()==null?0:totals.getValidTickets(); long checked=totals.getCheckedInTickets()==null?0:totals.getCheckedInTickets(); return new CheckInProgressResponse(valid,checked,Math.max(0,valid-checked),valid==0?0:(int)Math.round(checked*100.0/valid));
     }
 
     @Override
