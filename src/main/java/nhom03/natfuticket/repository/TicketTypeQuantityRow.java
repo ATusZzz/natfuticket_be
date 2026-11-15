@@ -13,4 +13,6 @@ public interface TicketTypeQuantityRow {
     Integer getTotalQuantity();
     Integer getSoldQuantity();
     Long getHeldQuantity();
+    Instant getSaleStartAt();
+    Instant getSaleEndAt();
 }

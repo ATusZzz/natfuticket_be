@@ -1,0 +1,3 @@
+package nhom03.natfuticket.dto.request;
+import jakarta.validation.constraints.Email; import jakarta.validation.constraints.NotBlank; import jakarta.validation.constraints.Pattern; import jakarta.validation.constraints.Size;
+public record CreateStaffRequest(@NotBlank(message="Vui lòng nhập họ tên.") @Size(max=150) String fullName,@NotBlank(message="Vui lòng nhập email.") @Email(message="Email không hợp lệ.") String email,@NotBlank(message="Vui lòng nhập số điện thoại.") @Pattern(regexp="^[0-9+() .-]{8,20}$",message="Số điện thoại không hợp lệ.") String phone,@NotBlank(message="Vui lòng nhập mật khẩu ban đầu.") @Size(min=8,max=72,message="Mật khẩu cần từ 8 đến 72 ký tự.") String password) {}

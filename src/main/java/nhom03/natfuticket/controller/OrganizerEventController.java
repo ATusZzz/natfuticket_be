@@ -6,6 +6,15 @@ import nhom03.natfuticket.dto.request.CancelEventRequest;
 import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
+import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
+import nhom03.natfuticket.dto.response.EventRevenueResponse;
+import nhom03.natfuticket.dto.response.EventStatisticsResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.response.CreateStaffResponse;
+import nhom03.natfuticket.dto.response.StaffAccountResponse;
+import nhom03.natfuticket.dto.response.CheckInProgressResponse;
+import java.time.LocalDate;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.security.CustomerUserDetails;
@@ -59,6 +68,53 @@ public class OrganizerEventController {
     ) {
         return ResponseEntity.ok(eventService.getTicketQuantities(eventId, currentUserId(authentication)));
     }
+
+    /** UC[25] Sales lifecycle and progress for every configured ticket type. */
+    @GetMapping("/{eventId}/ticket-sales-status")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<TicketSalesStatusResponse> getTicketSalesStatuses(
+            @PathVariable Long eventId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(eventService.getTicketSalesStatuses(eventId, currentUserId(authentication)));
+    }
+
+    /** UC[27] Revenue breakdown is restricted to the organizer that owns the event. */
+    @GetMapping("/{eventId}/revenue")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<EventRevenueResponse> getEventRevenue(
+            @PathVariable Long eventId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(eventService.getEventRevenue(eventId, currentUserId(authentication)));
+    }
+
+    @GetMapping("/{eventId}/statistics")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<EventStatisticsResponse> getEventStatistics(@PathVariable Long eventId,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+            Authentication authentication) {
+        return ResponseEntity.ok(eventService.getEventStatistics(eventId, currentUserId(authentication), from, to));
+    }
+    @GetMapping("/{eventId}/bookings")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<OrganizerBookingResponse> getEventBookings(@PathVariable Long eventId,
+            @RequestParam(defaultValue = "") String keyword, @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long ticketTypeId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size, Authentication authentication) {
+        return ResponseEntity.ok(eventService.getEventBookings(eventId, currentUserId(authentication), keyword, status, ticketTypeId, page, size));
+    }
+    @PostMapping("/{eventId}/staff")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<CreateStaffResponse> createStaff(@PathVariable Long eventId, @Valid @RequestBody CreateStaffRequest request, Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(eventService.createStaff(eventId, currentUserId(authentication), request));
+    }
+    @GetMapping("/{eventId}/staff") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<List<StaffAccountResponse>> getEventStaff(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getEventStaff(eventId, currentUserId(authentication))); }
+    @PostMapping("/{eventId}/staff/{accountId}/deactivate") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<Void> deactivateStaff(@PathVariable Long eventId, @PathVariable Long accountId, Authentication authentication) { eventService.deactivateStaff(eventId, accountId, currentUserId(authentication)); return ResponseEntity.noContent().build(); }
+    @GetMapping("/{eventId}/check-in-progress") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<CheckInProgressResponse> getCheckInProgress(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getCheckInProgress(eventId, currentUserId(authentication))); }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     @PostMapping("/{eventId}/cancel")

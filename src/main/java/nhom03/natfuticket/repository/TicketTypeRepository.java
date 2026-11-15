@@ -21,6 +21,8 @@ public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
                    t.name AS ticketTypeName,
                    t.totalQuantity AS totalQuantity,
                    t.soldQuantity AS soldQuantity,
+                   t.saleStartAt AS saleStartAt,
+                   t.saleEndAt AS saleEndAt,
                    COALESCE(SUM(CASE WHEN b.status = :pendingStatus
                                       AND b.expiresAt > :now
                                      THEN d.quantity ELSE 0 END), 0) AS heldQuantity
@@ -31,7 +33,7 @@ public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
             LEFT JOIN d.booking b
             WHERE s.event.eventId = :eventId
             GROUP BY s.showId, s.showName, s.startTime, v.name,
-                     t.ticketTypeId, t.name, t.totalQuantity, t.soldQuantity
+                     t.ticketTypeId, t.name, t.totalQuantity, t.soldQuantity, t.saleStartAt, t.saleEndAt
             ORDER BY s.startTime ASC, s.showId ASC, t.ticketTypeId ASC
             """)
     List<TicketTypeQuantityRow> findTicketQuantitiesByEventId(

@@ -10,7 +10,17 @@ import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.CreateEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
+import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
+import nhom03.natfuticket.dto.response.EventRevenueResponse;
+import nhom03.natfuticket.dto.response.EventStatisticsResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.response.CreateStaffResponse;
+import nhom03.natfuticket.dto.response.StaffAccountResponse;
+import nhom03.natfuticket.dto.response.CheckInProgressResponse;
 import nhom03.natfuticket.entity.Category;
+import nhom03.natfuticket.entity.Account;
+import nhom03.natfuticket.entity.StaffAssignment;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Image;
 import nhom03.natfuticket.entity.Show;
@@ -18,16 +28,24 @@ import nhom03.natfuticket.entity.TicketType;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.entity.Venue;
 import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.RoleEnum;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.enums.ImageTypeEnum;
 import nhom03.natfuticket.enums.ShowStatusEnum;
 import nhom03.natfuticket.repository.CategoryRepository;
+import nhom03.natfuticket.repository.AccountRepository;
+import nhom03.natfuticket.repository.StaffAssignmentRepository;
 import nhom03.natfuticket.repository.EventRepository;
 import nhom03.natfuticket.repository.ImageRepository;
 import nhom03.natfuticket.repository.ShowRepository;
 import nhom03.natfuticket.repository.ShowRepository.OrganizerShowSummaryRow;
 import nhom03.natfuticket.repository.TicketTypeQuantityRow;
 import nhom03.natfuticket.repository.TicketTypeRepository;
+import nhom03.natfuticket.repository.OrganizerRevenueRepository;
+import nhom03.natfuticket.repository.OrganizerRevenueRow;
+import nhom03.natfuticket.repository.SystemSettingsRepository;
+import nhom03.natfuticket.repository.OrganizerStatisticsRepository;
+import nhom03.natfuticket.repository.OrganizerBookingRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
 import nhom03.natfuticket.service.EventService;
@@ -37,17 +55,23 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 
 @Slf4j
 @Service
@@ -63,6 +87,13 @@ public class EventServiceImpl implements EventService {
     private final TicketTypeRepository ticketTypeRepository;
     private final UserRepository userRepository;
     private final ImageRepository imageRepository;
+    private final OrganizerRevenueRepository organizerRevenueRepository;
+    private final SystemSettingsRepository systemSettingsRepository;
+    private final OrganizerStatisticsRepository organizerStatisticsRepository;
+    private final OrganizerBookingRepository organizerBookingRepository;
+    private final AccountRepository accountRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final StaffAssignmentRepository staffAssignmentRepository;
 
     @Override
     @Transactional
@@ -283,6 +314,150 @@ public class EventServiceImpl implements EventService {
             ));
         }
         return new TicketQuantityResponse(eventId, shows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TicketSalesStatusResponse getTicketSalesStatuses(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem tình trạng bán vé của sự kiện này.");
+        }
+
+        Instant now = Instant.now();
+        Map<Long, List<TicketSalesStatusResponse.TicketTypeSalesStatus>> ticketTypesByShow = new HashMap<>();
+        for (TicketTypeQuantityRow row : ticketTypeRepository.findTicketQuantitiesByEventId(
+                eventId, now, BookingStatusEnum.PENDING)) {
+            long total = row.getTotalQuantity() == null ? 0 : row.getTotalQuantity();
+            long sold = row.getSoldQuantity() == null ? 0 : row.getSoldQuantity();
+            long remaining = Math.max(0, total - sold);
+            int percentage = total == 0 ? 0 : (int) Math.min(100, Math.round(sold * 100.0 / total));
+            String status = resolveTicketSalesStatus(row.getSaleStartAt(), row.getSaleEndAt(), remaining, now);
+            ticketTypesByShow.computeIfAbsent(row.getShowId(), ignored -> new ArrayList<>()).add(
+                    new TicketSalesStatusResponse.TicketTypeSalesStatus(
+                            row.getTicketTypeId(), row.getTicketTypeName(), row.getSaleStartAt(), row.getSaleEndAt(),
+                            total, sold, remaining, percentage, status
+                    )
+            );
+        }
+
+        List<TicketSalesStatusResponse.ShowTicketSalesStatus> shows = new ArrayList<>();
+        for (Show show : showRepository.findAllByEventId(eventId)) {
+            shows.add(new TicketSalesStatusResponse.ShowTicketSalesStatus(
+                    show.getShowId(), show.getShowName(), show.getStartTime(), show.getVenue().getName(),
+                    ticketTypesByShow.getOrDefault(show.getShowId(), List.of())
+            ));
+        }
+        return new TicketSalesStatusResponse(eventId, shows);
+    }
+
+    private static String resolveTicketSalesStatus(Instant saleStartAt, Instant saleEndAt, long remaining, Instant now) {
+        if (saleStartAt != null && now.isBefore(saleStartAt)) return "NOT_OPEN";
+        if (saleEndAt != null && !now.isBefore(saleEndAt)) return "ENDED";
+        if (remaining <= 0) return "SOLD_OUT";
+        return "OPEN";
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EventRevenueResponse getEventRevenue(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem doanh thu của sự kiện này.");
+        }
+
+        Map<Long, List<EventRevenueResponse.TicketTypeRevenue>> ticketTypesByShow = new HashMap<>();
+        Map<Long, OrganizerRevenueRow> showHeaders = new LinkedHashMap<>();
+        BigDecimal totalRevenue = BigDecimal.ZERO;
+        for (OrganizerRevenueRow row : organizerRevenueRepository.findRevenueByEventId(eventId)) {
+            BigDecimal revenue = row.getRevenue() == null ? BigDecimal.ZERO : row.getRevenue();
+            totalRevenue = totalRevenue.add(revenue);
+            showHeaders.putIfAbsent(row.getShowId(), row);
+            ticketTypesByShow.computeIfAbsent(row.getShowId(), ignored -> new ArrayList<>()).add(
+                    new EventRevenueResponse.TicketTypeRevenue(row.getTicketTypeId(), row.getTicketTypeName(), revenue)
+            );
+        }
+
+        BigDecimal feePercent = systemSettingsRepository.findById(1L)
+                .map(settings -> settings.getPlatformFeePercent())
+                .orElse(BigDecimal.ZERO);
+        BigDecimal platformFee = totalRevenue.multiply(feePercent).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+        BigDecimal netRevenue = totalRevenue.subtract(platformFee);
+        List<EventRevenueResponse.ShowRevenue> shows = new ArrayList<>();
+        for (OrganizerRevenueRow header : showHeaders.values()) {
+            shows.add(new EventRevenueResponse.ShowRevenue(
+                    header.getShowId(), header.getShowName(), header.getVenueName(),
+                    ticketTypesByShow.getOrDefault(header.getShowId(), List.of())
+            ));
+        }
+        return new EventRevenueResponse(eventId, totalRevenue, feePercent, platformFee, netRevenue, shows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EventStatisticsResponse getEventStatistics(Long eventId, Long organizerUserId, LocalDate from, LocalDate to) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem thống kê của sự kiện này.");
+        LocalDate endDate = to == null ? LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")) : to;
+        LocalDate startDate = from == null ? endDate.minusDays(29) : from;
+        if (startDate.isAfter(endDate)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+        ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        Instant fromTime = startDate.atStartOfDay(zone).toInstant();
+        Instant untilTime = endDate.plusDays(1).atStartOfDay(zone).toInstant();
+        var totals = organizerStatisticsRepository.findTotals(eventId);
+        long issued = totals == null || totals.getIssuedQuantity() == null ? 0 : totals.getIssuedQuantity();
+        long sold = totals == null || totals.getSoldQuantity() == null ? 0 : totals.getSoldQuantity();
+        long checked = totals == null || totals.getCheckedInQuantity() == null ? 0 : totals.getCheckedInQuantity();
+        int checkInPercentage = sold == 0 ? 0 : (int) Math.min(100, Math.round(checked * 100.0 / sold));
+        List<EventStatisticsResponse.DailySale> daily = organizerStatisticsRepository.findDailySales(eventId, fromTime, untilTime).stream().map(row -> new EventStatisticsResponse.DailySale(row.getDay(), row.getTicketsSold() == null ? 0 : row.getTicketsSold())).toList();
+        List<EventStatisticsResponse.TicketBreakdown> breakdown = organizerStatisticsRepository.findTicketBreakdown(eventId).stream().map(row -> new EventStatisticsResponse.TicketBreakdown(row.getShowId(), row.getShowName(), row.getTicketTypeId(), row.getTicketTypeName(), row.getSoldQuantity() == null ? 0 : row.getSoldQuantity(), row.getCheckedInQuantity() == null ? 0 : row.getCheckedInQuantity())).toList();
+        return new EventStatisticsResponse(issued, sold, checked, checkInPercentage, daily, breakdown);
+    }
+    @Override
+    @Transactional(readOnly = true)
+    public OrganizerBookingResponse getEventBookings(Long eventId, Long organizerUserId, String keyword, String status, Long ticketTypeId, int page, int size) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem đơn đặt vé của sự kiện này.");
+        if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin phân trang không hợp lệ.");
+        var result = organizerBookingRepository.search(eventId, keyword == null ? "" : keyword.trim(), status == null || status.isBlank() ? null : status, ticketTypeId, PageRequest.of(page, size));
+        var items = result.getContent().stream().map(row -> new OrganizerBookingResponse.Item(row.getBookingId(), row.getBookingCode(), row.getContactName(), row.getContactEmail(), row.getContactPhone(), row.getBookingDate(), row.getBookingStatus(), row.getTotalAmount(), row.getTicketQuantity() == null ? 0 : row.getTicketQuantity(), row.getTicketTypes())).toList();
+        return new OrganizerBookingResponse(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
+    }
+    @Override
+    @Transactional
+    public CreateStaffResponse createStaff(Long eventId, Long organizerUserId, CreateStaffRequest request) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền tạo nhân viên cho sự kiện này.");
+        String email = request.email().trim().toLowerCase();
+        if (accountRepository.existsByEmailIgnoreCase(email)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Email này đã được sử dụng. Vui lòng dùng email khác.");
+        Account account = new Account(); account.setEmail(email); account.setPasswordHash(passwordEncoder.encode(request.password())); account.setRole(RoleEnum.STAFF); account.setIsActive(true); account.setIsEmailVerified(true);
+        account = accountRepository.save(account);
+        User staff = new User(); staff.setAccount(account); staff.setFullName(request.fullName().trim()); staff.setPhone(request.phone().trim()); staff = userRepository.save(staff);
+        StaffAssignment assignment = new StaffAssignment(); assignment.setEvent(event); assignment.setAccount(account); staffAssignmentRepository.save(assignment);
+        return new CreateStaffResponse(account.getAccountId(), staff.getUserId(), staff.getFullName(), account.getEmail(), "Đã tạo tài khoản nhân viên thành công.");
+    }
+    @Override @Transactional(readOnly = true)
+    public List<StaffAccountResponse> getEventStaff(Long eventId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem nhân viên của sự kiện này.");
+        return staffAssignmentRepository.findByEventId(eventId).stream().map(a -> new StaffAccountResponse(a.getAccount().getAccountId(), a.getAccount().getUser().getUserId(), a.getAccount().getUser().getFullName(), a.getAccount().getEmail(), a.getAccount().getUser().getPhone(), Boolean.TRUE.equals(a.getAccount().getIsActive()))).toList();
+    }
+    @Override @Transactional
+    public void deactivateStaff(Long eventId, Long accountId, Long organizerUserId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền vô hiệu hóa nhân viên của sự kiện này.");
+        staffAssignmentRepository.findByEvent_EventIdAndAccount_AccountId(eventId, accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nhân viên không thuộc sự kiện này."));
+        Account account = accountRepository.findById(accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản nhân viên."));
+        if (account.getRole() != RoleEnum.STAFF) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tài khoản được chọn không phải nhân viên.");
+        account.setIsActive(false); account.setSessionVersion(account.getSessionVersion() + 1); accountRepository.save(account);
+    }
+    @Override @Transactional(readOnly=true)
+    public CheckInProgressResponse getCheckInProgress(Long eventId, Long organizerUserId) {
+        Event event=eventRepository.findById(eventId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy sự kiện."));
+        if(!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Bạn không có quyền xem tiến độ soát vé của sự kiện này.");
+        var totals=organizerStatisticsRepository.findCheckInTotals(eventId); long valid=totals.getValidTickets()==null?0:totals.getValidTickets(); long checked=totals.getCheckedInTickets()==null?0:totals.getCheckedInTickets(); return new CheckInProgressResponse(valid,checked,Math.max(0,valid-checked),valid==0?0:(int)Math.round(checked*100.0/valid));
     }
 
     @Override
