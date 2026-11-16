@@ -597,6 +597,10 @@ class RegistrationTests {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableTransactionManagement(proxyTargetClass = true)
     static class TransactionConfiguration {
+        @org.springframework.context.annotation.Bean
+        org.springframework.validation.beanvalidation.LocalValidatorFactoryBean serviceValidator() {
+            return new org.springframework.validation.beanvalidation.LocalValidatorFactoryBean();
+        }
     }
 
     // Dùng transaction interceptor/callback thật của Spring và manager giả lập;
