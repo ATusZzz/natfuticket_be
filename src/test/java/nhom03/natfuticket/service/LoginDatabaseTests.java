@@ -3,6 +3,7 @@ package nhom03.natfuticket.service;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import nhom03.natfuticket.dto.request.LoginRequest;
+import nhom03.natfuticket.dto.request.ChangePasswordRequest;
 import nhom03.natfuticket.dto.request.ForgotPasswordRequest;
 import nhom03.natfuticket.dto.request.ResetPasswordRequest;
 import nhom03.natfuticket.enums.OtpPurposeEnum;
@@ -23,6 +24,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.util.Properties;
@@ -96,6 +99,128 @@ class LoginDatabaseTests {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void concurrentLoginAndLogoutKeepTheNewLoginSessionValid() throws Exception {
+        String address = "login-logout-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));
+            Future<LoginResponse> login = executor.submit(() -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return auth.login(new LoginRequest(address, "Natfu@123"));
+            });
+            Future<?> logout = executor.submit(() -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                auth.logout(previous.refreshToken());
+                return null;
+            });
+            start.countDown();
+            LoginResponse current = login.get(20, TimeUnit.SECONDS);
+            logout.get(20, TimeUnit.SECONDS);
+            assertEquals(jwt.extractClaims(current.accessToken(), true).get("sessionVersion", Long.class),
+                    jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE account_id=?", Integer.class, id));
+            assertEquals(current.refreshToken(), jdbc.queryForObject(
+                    "SELECT refresh_token FROM refresh_tokens WHERE account_id=?", String.class, id));
+        } finally {
+            executor.shutdownNow();
+            deleteTestAccount(id);
+        }
+    }
+
+    @Test
+    void concurrentPasswordChangesAllowOnlyOneUseOfTheOldPassword() throws Exception {
+        String address = "password-race-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Boolean> first = executor.submit(passwordChangeAttempt(id, "FirstPassword123", start));
+            Future<Boolean> second = executor.submit(passwordChangeAttempt(id, "SecondPassword123", start));
+            start.countDown();
+            assertNotEquals(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+            assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+            String hash = jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id);
+            PasswordEncoder encoder = context.getBean(PasswordEncoder.class);
+            assertTrue(encoder.matches("FirstPassword123", hash) || encoder.matches("SecondPassword123", hash));
+            assertFalse(encoder.matches("Natfu@123", hash));
+        } finally {
+            executor.shutdownNow();
+            deleteTestAccount(id);
+        }
+    }
+
+    @Test
+    void preloadedAccountMustNotReuseSessionVersionAfterAnotherLoginCommits() {
+        String address = "preloaded-login-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        TransactionTemplate transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        try {
+            transaction.execute(status -> {
+                // Mô phỏng Account đã được nạp trong cùng persistence context trước khi service lấy khóa.
+                var cached = context.getBean(AccountRepository.class).findById(id).orElseThrow();
+                assertEquals(0L, cached.getSessionVersion());
+                Future<LoginResponse> other = executor.submit(() -> auth.login(new LoginRequest(address, "Natfu@123")));
+                LoginResponse previous = assertDoesNotThrow(() -> other.get(20, TimeUnit.SECONDS));
+                assertEquals(1L, jwt.extractClaims(previous.accessToken(), true).get("sessionVersion", Long.class));
+                LoginResponse current = auth.login(new LoginRequest(address, "Natfu@123"));
+                assertEquals(2L, jwt.extractClaims(current.accessToken(), true).get("sessionVersion", Long.class));
+                return null;
+            });
+            assertEquals(2L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+        } finally {
+            executor.shutdownNow();
+            deleteTestAccount(id);
+        }
+    }
+
+    @Test
+    void preloadedAccountMustRejectOldPasswordAfterAnotherPasswordChangeCommits() {
+        String address = "preloaded-password-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        TransactionTemplate transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        try {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> transaction.execute(status -> {
+                context.getBean(AccountRepository.class).findById(id).orElseThrow();
+                Future<?> other = executor.submit(() -> auth.changePassword(id,
+                        new ChangePasswordRequest("Natfu@123", "FirstPassword123", "FirstPassword123")));
+                assertDoesNotThrow(() -> other.get(20, TimeUnit.SECONDS));
+                return auth.changePassword(id,
+                        new ChangePasswordRequest("Natfu@123", "SecondPassword123", "SecondPassword123"));
+            }));
+            assertEquals("Mật khẩu hiện tại không chính xác.", error.getMessage());
+            String hash = jdbc.queryForObject("SELECT password_hash FROM accounts WHERE account_id=?", String.class, id);
+            assertTrue(context.getBean(PasswordEncoder.class).matches("FirstPassword123", hash));
+            assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+        } finally {
+            executor.shutdownNow();
+            deleteTestAccount(id);
+        }
+    }
+
+    private Callable<Boolean> passwordChangeAttempt(long accountId, String password, CountDownLatch start) {
+        return () -> {
+            assertTrue(start.await(5, TimeUnit.SECONDS));
+            try {
+                auth.changePassword(accountId, new ChangePasswordRequest("Natfu@123", password, password));
+                return true;
+            } catch (IllegalArgumentException ex) {
+                assertEquals("Mật khẩu hiện tại không chính xác.", ex.getMessage());
+                return false;
+            }
+        };
+    }
+
+    private void deleteTestAccount(long accountId) {
+        jdbc.update("DELETE FROM refresh_tokens WHERE account_id=?", accountId);
+        jdbc.update("DELETE FROM users WHERE account_id=?", accountId);
+        jdbc.update("DELETE FROM accounts WHERE account_id=?", accountId);
     }
 
     @Test
@@ -247,6 +372,11 @@ class LoginDatabaseTests {
 
         @Bean
         PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
+
+        @Bean
+        org.springframework.validation.beanvalidation.LocalValidatorFactoryBean serviceValidator() {
+            return new org.springframework.validation.beanvalidation.LocalValidatorFactoryBean();
+        }
 
         @Bean
         OtpService otpService() { return mock(OtpService.class); }

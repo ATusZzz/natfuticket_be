@@ -1,6 +1,7 @@
 package nhom03.natfuticket.exception;
 
 import io.jsonwebtoken.JwtException;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.security.authentication.BadCredentialsException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,20 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(
+            ConstraintViolationException ex, HttpServletRequest request) {
+        Map<String, String> validationErrors = new LinkedHashMap<>();
+        ex.getConstraintViolations().forEach(violation -> validationErrors.putIfAbsent(
+                violation.getPropertyPath().toString(), violation.getMessage()));
+        log.warn("Dữ liệu không hợp lệ tại {}: các trường {}",
+                request.getRequestURI(), validationErrors.keySet());
+        ErrorResponse response = new ErrorResponse(Instant.now(), HttpStatus.BAD_REQUEST.value(),
+                HttpStatus.BAD_REQUEST.getReasonPhrase(), "Dữ liệu không hợp lệ.",
+                request.getRequestURI(), validationErrors);
+        return ResponseEntity.badRequest().body(response);
+    }
 
     @ExceptionHandler({MultipartException.class, MissingServletRequestPartException.class,
             HttpMediaTypeNotSupportedException.class})

@@ -1,6 +1,10 @@
 package nhom03.natfuticket.service.impl;
 
 import jakarta.persistence.EntityManager;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
+import nhom03.natfuticket.dto.request.ChangePasswordRequest;
 import nhom03.natfuticket.dto.request.LoginRequest;
 import nhom03.natfuticket.dto.request.ForgotPasswordRequest;
 import nhom03.natfuticket.dto.request.ResetPasswordRequest;
@@ -40,6 +44,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -54,6 +59,7 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
     private final EntityManager entityManager;
+    private final Validator validator;
 
     @Value("${app.otp.expiration-seconds:300}")
     private long expirationSeconds;
@@ -91,6 +97,56 @@ public class AuthServiceImpl implements AuthService {
                 issuedAt.plusSeconds(expirationSeconds),
                 issuedAt.plusSeconds(passwordResetResendSeconds)
         );
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse changePassword(Long accountId, ChangePasswordRequest request) {
+        // Kiểm tra mật khẩu hiện tại.
+        validateField(request, "currentPassword");
+
+        Account account = accountRepository.findByIdForUpdate(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                        "Không tìm thấy tài khoản. Vui lòng đăng nhập lại."));
+        entityManager.refresh(account);
+
+        if (!passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
+            throw new IllegalArgumentException("Mật khẩu hiện tại không chính xác.");
+        }
+
+        // Kiểm tra mật khẩu mới.
+        validateField(request, "newPassword");
+
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException(
+                    "Mật khẩu mới quá dài. Vui lòng chọn mật khẩu ngắn hơn.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), account.getPasswordHash())) {
+            throw new IllegalArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+        }
+
+        // Kiểm tra xác nhận mật khẩu.
+        validateField(request, "confirmPassword");
+
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new IllegalArgumentException("Mật khẩu xác nhận không khớp.");
+        }
+
+        // Lưu mật khẩu mới và thu hồi phiên.
+        account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        account.setSessionVersion(account.getSessionVersion() + 1);
+        accountRepository.saveAndFlush(account);
+        refreshTokenRepository.deleteAllByAccountId(accountId);
+
+        return new MessageResponse("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
+    }
+
+    private void validateField(ChangePasswordRequest request, String field) {
+        Set<ConstraintViolation<ChangePasswordRequest>> errors =
+                validator.validateProperty(request, field);
+        if (!errors.isEmpty()) {
+            throw new ConstraintViolationException(errors);
+        }
     }
 
     @Override
@@ -157,7 +213,6 @@ public class AuthServiceImpl implements AuthService {
         Account account = accountRepository.findByEmailForUpdate(request.email())
                 .orElseThrow(() -> new BadCredentialsException("Email hoặc mật khẩu không chính xác."));
 
-        // Nạp lại sau khi lấy khóa, kể cả khi request đã có Account trong persistence context.
         entityManager.refresh(account);
 
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72
