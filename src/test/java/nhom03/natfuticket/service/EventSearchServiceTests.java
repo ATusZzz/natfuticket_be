@@ -39,7 +39,7 @@ class EventSearchServiceTests {
         var page = PageRequest.of(0, 8);
         var from = Instant.parse("2026-11-09T17:00:00Z");
         var until = Instant.parse("2026-11-12T17:00:00Z");
-        when(repository.search("dem nhac", "ho chi minh", "music", "fee", null, from, until, page))
+        when(repository.search("dem nhac", "ho chi minh", "music", "fee", null, false, from, until, page))
                 .thenReturn(Page.empty(page));
 
         service.search(new EventSearchRequest(
@@ -48,7 +48,7 @@ class EventSearchServiceTests {
                 "2026-11-10", "2026-11-12", null, null
         ));
 
-        verify(repository).search("dem nhac", "ho chi minh", "music", "fee", null, from, until, page);
+        verify(repository).search("dem nhac", "ho chi minh", "music", "fee", null, false, from, until, page);
     }
 
     @Test
@@ -56,17 +56,17 @@ class EventSearchServiceTests {
         var utcService = new EventSearchServiceImpl(repository, "UTC");
         var page = PageRequest.of(0, 8);
         var until = Instant.parse("2026-11-13T00:00:00Z");
-        when(repository.search("", "", "", "", null, null, until, page)).thenReturn(Page.empty(page));
+        when(repository.search("", "", "", "", null, false, null, until, page)).thenReturn(Page.empty(page));
 
         utcService.search(new EventSearchRequest(null, null, null, null, null, null, null, "2026-11-12", null, null));
 
-        verify(repository).search("", "", "", "", null, null, until, page);
+        verify(repository).search("", "", "", "", null, false, null, until, page);
     }
 
     @Test
     void defaultsToFirstPageAndReturnsEmptyResultMetadata() {
         var page = PageRequest.of(0, 8);
-        when(repository.search("", "", "", "", null, null, null, page)).thenReturn(Page.empty(page));
+        when(repository.search("", "", "", "", null, true, null, null, page)).thenReturn(Page.empty(page));
 
         var response = service.search(new EventSearchRequest(null, null, null, null, null, null, null, null, null, null));
 
@@ -83,7 +83,7 @@ class EventSearchServiceTests {
         when(row.getSlug()).thenReturn("natfu-live-concert");
         when(row.getStartsAt()).thenReturn("2026-11-10T12:30:00.000000Z");
         var page = PageRequest.of(1, 1);
-        when(repository.search("", "", "", "", null, null, null, page))
+        when(repository.search("", "", "", "", null, true, null, null, page))
                 .thenReturn(new PageImpl<>(List.of(row), page, 3));
 
         var response = service.search(new EventSearchRequest(null, null, null, null, null, null, null, null, 1, 1));
@@ -123,20 +123,20 @@ class EventSearchServiceTests {
     @ValueSource(booleans = {true, false})
     void passesFeaturedFilterWithoutRequiringUpcoming(boolean featured) {
         var page = PageRequest.of(0, 4);
-        when(repository.search("", "", "", "", featured, null, null, page))
+        when(repository.search("", "", "", "", featured, true, null, null, page))
                 .thenReturn(Page.empty(page));
 
         service.search(new EventSearchRequest(
                 null, null, null, null, featured, false, null, null, 0, 4
         ));
 
-        verify(repository).search("", "", "", "", featured, null, null, page);
+        verify(repository).search("", "", "", "", featured, true, null, null, page);
     }
 
     @Test
     void upcomingWithoutDatesUsesCurrentInstantAsLowerBound() {
         var page = PageRequest.of(0, 4);
-        when(repository.search(eq(""), eq(""), eq(""), eq(""), isNull(),
+        when(repository.search(eq(""), eq(""), eq(""), eq(""), isNull(), eq(true),
                 any(Instant.class), isNull(), eq(page))).thenReturn(Page.empty(page));
         var before = Instant.now();
 
@@ -146,7 +146,7 @@ class EventSearchServiceTests {
 
         var after = Instant.now();
         var from = ArgumentCaptor.forClass(Instant.class);
-        verify(repository).search(eq(""), eq(""), eq(""), eq(""), isNull(),
+        verify(repository).search(eq(""), eq(""), eq(""), eq(""), isNull(), eq(true),
                 from.capture(), isNull(), eq(page));
         assertFalse(from.getValue().isBefore(before));
         assertFalse(from.getValue().isAfter(after));
@@ -157,27 +157,41 @@ class EventSearchServiceTests {
         var page = PageRequest.of(0, 8);
         var from = Instant.parse("2020-01-01T17:00:00Z");
         var until = Instant.parse("2020-01-03T17:00:00Z");
-        when(repository.search("", "", "", "", true, from, until, page))
+        when(repository.search("", "", "", "", true, false, from, until, page))
                 .thenReturn(Page.empty(page));
 
         service.search(new EventSearchRequest(
                 null, null, null, null, true, true, "2020-01-02", "2020-01-03", null, null
         ));
 
-        verify(repository).search("", "", "", "", true, from, until, page);
+        verify(repository).search("", "", "", "", true, false, from, until, page);
     }
 
     @Test
     void onlyAnEndDateAlsoOverridesUpcoming() {
         var page = PageRequest.of(0, 8);
         var until = Instant.parse("2020-01-03T17:00:00Z");
-        when(repository.search("", "", "", "", null, null, until, page))
+        when(repository.search("", "", "", "", null, false, null, until, page))
                 .thenReturn(Page.empty(page));
 
         service.search(new EventSearchRequest(
                 null, null, null, null, null, true, null, "2020-01-03", null, null
         ));
 
-        verify(repository).search("", "", "", "", null, null, until, page);
+        verify(repository).search("", "", "", "", null, false, null, until, page);
+    }
+
+    @Test
+    void onlyAStartDateAlsoAllowsSearchingPastEvents() {
+        var page = PageRequest.of(0, 8);
+        var from = Instant.parse("2020-01-01T17:00:00Z");
+        when(repository.search("", "", "", "", null, false, from, null, page))
+                .thenReturn(Page.empty(page));
+
+        service.search(new EventSearchRequest(
+                null, null, null, null, null, null, "2020-01-02", null, null, null
+        ));
+
+        verify(repository).search("", "", "", "", null, false, from, null, page);
     }
 }
