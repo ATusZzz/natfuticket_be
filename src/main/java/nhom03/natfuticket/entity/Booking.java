@@ -71,6 +71,19 @@ public class Booking {
     @Column(name = "total_amount", nullable = false, precision = 19, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+    @Column(name = "request_hash", length = 64)
+    private String requestHash;
+    @Column(name = "cancel_reason", length = 30)
+    private String cancelReason;
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+    @Column(name = "platform_fee_percent", precision = 5, scale = 2)
+    private BigDecimal platformFeePercent = BigDecimal.ZERO;
+    @Column(name = "platform_fee_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal platformFeeAmount = BigDecimal.ZERO;
+
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
     private List<BookingDetail> details = new ArrayList<>();
 

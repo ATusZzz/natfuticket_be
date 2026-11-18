@@ -10,7 +10,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -61,9 +60,8 @@ public class TicketType {
     @Column(name = "sale_end_at", nullable = false)
     private Instant saleEndAt;
 
-    @Version
-    @Column(name = "version", nullable = false)
-    private Long version;
+    @Column(name = "reserved_quantity", nullable = false)
+    private Integer reservedQuantity = 0;
 
     @OneToMany(mappedBy = "ticketType", fetch = FetchType.LAZY)
     private List<Ticket> tickets = new ArrayList<>();

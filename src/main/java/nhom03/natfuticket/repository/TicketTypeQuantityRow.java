@@ -2,7 +2,6 @@ package nhom03.natfuticket.repository;
 
 import java.time.Instant;
 
-/** Read-only projection used by the organizer ticket-quantity report. */
 public interface TicketTypeQuantityRow {
     Long getShowId();
     String getShowName();

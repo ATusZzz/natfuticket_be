@@ -294,7 +294,7 @@ public class EventServiceImpl implements EventService {
 
         Map<Long, List<TicketQuantityResponse.TicketTypeQuantity>> ticketTypesByShow = new HashMap<>();
         for (TicketTypeQuantityRow row : ticketTypeRepository.findTicketQuantitiesByEventId(
-                eventId, Instant.now(), BookingStatusEnum.PENDING)) {
+                eventId)) {
             long total = row.getTotalQuantity() == null ? 0 : row.getTotalQuantity();
             long sold = row.getSoldQuantity() == null ? 0 : row.getSoldQuantity();
             long held = row.getHeldQuantity() == null ? 0 : row.getHeldQuantity();
@@ -328,10 +328,10 @@ public class EventServiceImpl implements EventService {
         Instant now = Instant.now();
         Map<Long, List<TicketSalesStatusResponse.TicketTypeSalesStatus>> ticketTypesByShow = new HashMap<>();
         for (TicketTypeQuantityRow row : ticketTypeRepository.findTicketQuantitiesByEventId(
-                eventId, now, BookingStatusEnum.PENDING)) {
+                eventId)) {
             long total = row.getTotalQuantity() == null ? 0 : row.getTotalQuantity();
             long sold = row.getSoldQuantity() == null ? 0 : row.getSoldQuantity();
-            long remaining = Math.max(0, total - sold);
+            long remaining = Math.max(0, total - sold - (row.getHeldQuantity() == null ? 0 : row.getHeldQuantity()));
             int percentage = total == 0 ? 0 : (int) Math.min(100, Math.round(sold * 100.0 / total));
             String status = resolveTicketSalesStatus(row.getSaleStartAt(), row.getSaleEndAt(), remaining, now);
             ticketTypesByShow.computeIfAbsent(row.getShowId(), ignored -> new ArrayList<>()).add(
