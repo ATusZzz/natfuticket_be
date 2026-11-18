@@ -11,6 +11,7 @@ import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.request.ResetStaffPasswordRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
 import nhom03.natfuticket.dto.response.StaffAccountResponse;
 import nhom03.natfuticket.dto.response.CheckInProgressResponse;
@@ -113,6 +114,8 @@ public class OrganizerEventController {
     public ResponseEntity<List<StaffAccountResponse>> getEventStaff(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getEventStaff(eventId, currentUserId(authentication))); }
     @PostMapping("/{eventId}/staff/{accountId}/deactivate") @PreAuthorize("hasRole('ORGANIZER')")
     public ResponseEntity<Void> deactivateStaff(@PathVariable Long eventId, @PathVariable Long accountId, Authentication authentication) { eventService.deactivateStaff(eventId, accountId, currentUserId(authentication)); return ResponseEntity.noContent().build(); }
+    @PostMapping("/{eventId}/staff/{accountId}/reset-password") @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<Void> resetStaffPassword(@PathVariable Long eventId, @PathVariable Long accountId, @Valid @RequestBody ResetStaffPasswordRequest request, Authentication authentication) { eventService.resetStaffPassword(eventId, accountId, currentUserId(authentication), request); return ResponseEntity.noContent().build(); }
     @GetMapping("/{eventId}/check-in-progress") @PreAuthorize("hasRole('ORGANIZER')")
     public ResponseEntity<CheckInProgressResponse> getCheckInProgress(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getCheckInProgress(eventId, currentUserId(authentication))); }
 
