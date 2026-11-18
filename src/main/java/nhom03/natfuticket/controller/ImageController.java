@@ -1,7 +1,8 @@
 package nhom03.natfuticket.controller;
 
 import nhom03.natfuticket.dto.response.UploadImageResponse;
-import org.springframework.beans.factory.annotation.Value;
+import nhom03.natfuticket.dto.CloudinaryUploadResult;
+import nhom03.natfuticket.service.CloudinaryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,14 +12,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Map;
-import java.util.UUID;
 
-/** Upload ảnh MVP: lưu vào thư mục local và phục vụ qua /uploads/**. */
+/** Upload ảnh sự kiện lên Cloudinary và trả về URL công khai để lưu vào database. */
 @RestController
 @RequestMapping("/api/images")
 public class ImageController {
@@ -30,10 +26,10 @@ public class ImageController {
             "image/webp", "webp"
     );
 
-    private final Path uploadDir;
+    private final CloudinaryService cloudinaryService;
 
-    public ImageController(@Value("${app.upload.dir:uploads}") String uploadDir) {
-        this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+    public ImageController(CloudinaryService cloudinaryService) {
+        this.cloudinaryService = cloudinaryService;
     }
 
     @PostMapping("/upload")
@@ -48,16 +44,14 @@ public class ImageController {
         if (extension == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chỉ hỗ trợ ảnh PNG, JPG hoặc WEBP.");
         }
-        String publicId = UUID.randomUUID().toString().replace("-", "");
-        String filename = publicId + "." + extension;
         try {
-            Files.createDirectories(uploadDir);
-            file.transferTo(uploadDir.resolve(filename));
-        } catch (IOException ex) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Không thể lưu ảnh. Vui lòng thử lại.");
+            CloudinaryUploadResult uploaded = cloudinaryService.upload(file);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(new UploadImageResponse(uploaded.imageUrl(), uploaded.publicId()));
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Không thể tải ảnh lên Cloudinary. Vui lòng thử lại.", ex);
         }
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new UploadImageResponse("/uploads/" + filename, publicId));
     }
 }
 
