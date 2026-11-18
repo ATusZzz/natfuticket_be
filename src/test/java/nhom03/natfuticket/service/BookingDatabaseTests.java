@@ -15,10 +15,18 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 @EnabledIfSystemProperty(named="natfu.test.database",matches="true")
 @SpringBootTest(properties={
@@ -172,14 +180,39 @@ class BookingDatabaseTests {
         job.expireBookings(); assertEquals(1,held());
         job.expireBookings(); assertEquals(0,held());
     }
-    @Test @WithMockUser(roles="ORGANIZER") void onlyCustomersCanBook() {
-        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.create(2000,key(),request(1)));
+    private List<MockHttpServletRequestBuilder> bookingApiRequests() throws Exception {
+        return List.of(
+                get("/api/users/bookings"),
+                get("/api/bookings/NATFU-SECURITY"),
+                get("/api/bookings/by-request/" + key()),
+                post("/api/bookings").with(csrf()).header("Idempotency-Key", key())
+                        .contentType("application/json").content(mapper.writeValueAsString(request(1))),
+                post("/api/bookings/NATFU-SECURITY/cancel").with(csrf())
+        );
+    }
+
+    @Test void bookingApisRejectRolesOtherThanCustomer() throws Exception {
+        for (String role : List.of("ADMIN", "ORGANIZER", "STAFF")) {
+            for (var request : bookingApiRequests()) {
+                mvc.perform(request.with(user("security-test").roles(role)))
+                        .andExpect(status().isForbidden());
+            }
+        }
+        assertEquals(0, held());
+    }
+
+    @Test void bookingApisRequireAuthentication() throws Exception {
+        for (var request : bookingApiRequests()) {
+            mvc.perform(request.with(anonymous())).andExpect(status().isUnauthorized());
+        }
+        assertEquals(0, held());
     }
 
     @Test void apiValidatesBodyKeyAndCsrfAndListsOnlyOwner() throws Exception {
         var actor=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(
                 new nhom03.natfuticket.security.CustomerUserDetails(accounts.findById(2000L).orElseThrow()));
         String json=mapper.writeValueAsString(request(1));
+        String bookingKey = key();
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings").with(actor)
                 .contentType("application/json").content(json)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings").with(actor)
@@ -191,12 +224,19 @@ class BookingDatabaseTests {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings").with(actor)
                 .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
-                .header("Idempotency-Key",key()).contentType("application/json").content(json))
+                .header("Idempotency-Key",bookingKey).contentType("application/json").content(json))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("PENDING"));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/users/bookings").with(actor).param("status","PENDING"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.total").value(1));
+        String code = service.findByKey(2000, bookingKey).bookingCode();
+        mvc.perform(get("/api/bookings/by-request/" + bookingKey).with(actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.bookingCode").value(code));
+        mvc.perform(get("/api/bookings/" + code).with(actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.bookingCode").value(code));
+        mvc.perform(post("/api/bookings/" + code + "/cancel").with(actor).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
     }
 
     @Test void confirmedOrderCannotBeCancelled() {

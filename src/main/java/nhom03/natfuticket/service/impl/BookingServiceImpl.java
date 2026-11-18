@@ -1,13 +1,13 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import nhom03.natfuticket.dto.BookingAmounts;
 import nhom03.natfuticket.dto.request.CreateBookingRequest;
 import nhom03.natfuticket.dto.response.BookingResponse;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.*;
 import nhom03.natfuticket.service.TicketReservationService;
 import nhom03.natfuticket.service.BookingService;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,7 +23,6 @@ import static org.springframework.http.HttpStatus.*;
 
 @Service
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('CUSTOMER')")
 @Transactional
 public class BookingServiceImpl implements BookingService {
     private final BookingRepository repository;
@@ -118,13 +117,10 @@ public class BookingServiceImpl implements BookingService {
         }
     }
 
-    private record Amounts(BigDecimal subtotal, BigDecimal fee) {
-        BigDecimal total() { return subtotal.add(fee); }
-    }
-    private Amounts calculateAmounts(CreateBookingRequest request,List<BookingStockRow> stocks,BigDecimal percent) {
+    private BookingAmounts calculateAmounts(CreateBookingRequest request,List<BookingStockRow> stocks,BigDecimal percent) {
         BigDecimal subtotal=BigDecimal.ZERO;
         for (int i=0;i<stocks.size();i++) subtotal=subtotal.add(stocks.get(i).getPrice().multiply(BigDecimal.valueOf(request.items().get(i).quantity())));
-        return new Amounts(subtotal,subtotal.multiply(percent).divide(BigDecimal.valueOf(100),0,RoundingMode.HALF_UP));
+        return new BookingAmounts(subtotal,subtotal.multiply(percent).divide(BigDecimal.valueOf(100),0,RoundingMode.HALF_UP));
     }
 
     private Instant expiration(Instant now,int minutes,List<BookingStockRow> stocks) {
@@ -134,7 +130,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingResponse reserveAndSave(long userId,String key,String hash,CreateBookingRequest request,
-            List<BookingStockRow> stocks,BookingSettingsRow settings,Amounts amounts,Instant now,Instant expires) {
+            List<BookingStockRow> stocks,BookingSettingsRow settings,BookingAmounts amounts,Instant now,Instant expires) {
         String code="NATFU"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT);
         long id=repository.insert(userId,code,key,hash,request.contactName(),request.contactEmail(),request.contactPhone(),
                 now,expires,amounts.subtotal(),settings.getFeePercent(),amounts.fee());

@@ -137,6 +137,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/banners", "/api/banners/images/*", "/api/platform-config").permitAll()
                         .requestMatchers("/api/admin", "/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/bookings", "/api/bookings/**", "/api/users/bookings").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/{slug}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
