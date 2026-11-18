@@ -42,6 +42,8 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                 ) prices
                 WHERE e.status = 'PUBLISHED'
                   AND s.status <> 'CANCELLED'
+                  AND (NOT :onlyActive
+                       OR (e.end_date > CURRENT_TIMESTAMP AND s.end_time > CURRENT_TIMESTAMP))
                   AND (CAST(:featured AS boolean) IS NULL
                        OR e.is_featured = CAST(:featured AS boolean))
                   AND (:category = '' OR c.slug = :category)
@@ -98,6 +100,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("category") String category,
             @Param("ticketType") String ticketType,
             @Param("featured") Boolean featured,
+            @Param("onlyActive") boolean onlyActive,
             @Param("fromTime") Instant fromTime,
             @Param("untilTime") Instant untilTime,
             Pageable pageable

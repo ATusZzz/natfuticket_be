@@ -42,7 +42,7 @@ class EventSearchApiTests {
         mvc.perform(get("/api/events").param("size", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].slug", contains(
-                        "giai-dieu-mua-thu", "chay-bo-binh-minh-5k", "kich-dem-trang",
+                        "chay-bo-binh-minh-5k", "kich-dem-trang",
                         "sac-mau-duong-dai", "natfu-live-concert", "le-hoi-huong-vi-viet",
                         "workshop-nhiep-anh-duong-pho", "sac-mau-am-nhac-2026", "giai-dieu-thanh-pho",
                         "acoustic-moc-giai-dieu-cao-nguyen", "dem-nhac-acoustic-viet",
@@ -50,7 +50,7 @@ class EventSearchApiTests {
                         "trien-lam-anh-sang", "khong-gian-am-thuc-mien-tay"
                 )))
                 .andExpect(jsonPath("$.items[0].thumbnailUrl").isString())
-                .andExpect(jsonPath("$.total").value(15))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.hasMore").value(false));
     }
 
@@ -58,20 +58,20 @@ class EventSearchApiTests {
     void paginationCountsDistinctEventsEvenWhenPageIsEmpty() throws Exception {
         mvc.perform(get("/api/events").param("size", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].slug").value("giai-dieu-mua-thu"))
+                .andExpect(jsonPath("$.items[0].slug").value("chay-bo-binh-minh-5k"))
                 .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.total").value(15))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.hasMore").value(true));
 
         mvc.perform(get("/api/events").param("size", "1").param("page", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].slug").value("chay-bo-binh-minh-5k"))
+                .andExpect(jsonPath("$.items[0].slug").value("kich-dem-trang"))
                 .andExpect(jsonPath("$.page").value(1));
 
         mvc.perform(get("/api/events").param("size", "1").param("page", "99"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.total").value(15))
+                .andExpect(jsonPath("$.total").value(14))
                 .andExpect(jsonPath("$.hasMore").value(false));
     }
 
@@ -161,7 +161,7 @@ class EventSearchApiTests {
     void featuredSupportsTrueFalseAndPaginationWithUpcoming() throws Exception {
         mvc.perform(get("/api/events").param("featured", "true").param("size", "50"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(8));
+                .andExpect(jsonPath("$.total").value(7));
 
         mvc.perform(get("/api/events").param("featured", "false").param("size", "50"))
                 .andExpect(status().isOk())
@@ -195,7 +195,7 @@ class EventSearchApiTests {
 
         mvc.perform(get("/api/events").param("upcoming", "false"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(15));
+                .andExpect(jsonPath("$.total").value(14));
 
         mvc.perform(get("/api/events").param("upcoming", "true")
                         .param("featured", "true").param("ticketType", "free")
@@ -222,7 +222,7 @@ class EventSearchApiTests {
 
     @Test
     @Transactional
-    void upcomingSelectsTheNextShowWhenTheFirstShowIsInThePast() throws Exception {
+    void defaultSearchSelectsTheNextShowWhenTheFirstShowHasEnded() throws Exception {
         jdbc.update("""
                 UPDATE shows SET start_time = CURRENT_TIMESTAMP - INTERVAL '1 day',
                     end_time = CURRENT_TIMESTAMP - INTERVAL '21 hours', status = 'COMPLETED'
@@ -233,10 +233,52 @@ class EventSearchApiTests {
                     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM shows WHERE show_id = 2
                 """, String.class);
 
-        mvc.perform(get("/api/events").param("q", "natfu").param("upcoming", "true"))
+        mvc.perform(get("/api/events").param("q", "natfu"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].startsAt").value(java.time.Instant.parse(nextShow).toString()));
+    }
+
+    @Test
+    @Transactional
+    void ongoingEventsRemainVisibleByDefaultButAreNotUpcoming() throws Exception {
+        jdbc.update("""
+                UPDATE events SET start_date = CURRENT_TIMESTAMP - INTERVAL '1 hour',
+                    end_date = CURRENT_TIMESTAMP + INTERVAL '1 hour'
+                WHERE event_id = 1
+                """);
+        jdbc.update("""
+                UPDATE shows SET start_time = CURRENT_TIMESTAMP - INTERVAL '1 hour',
+                    end_time = CURRENT_TIMESTAMP + INTERVAL '1 hour', status = 'ONGOING'
+                WHERE event_id = 1 AND status <> 'CANCELLED'
+                """);
+
+        mvc.perform(get("/api/events").param("q", "natfu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].slug", contains("natfu-live-concert")));
+
+        mvc.perform(get("/api/events").param("q", "natfu").param("upcoming", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    @Transactional
+    void anEventEndingNowIsHiddenByDefaultButItsDetailsRemainAccessible() throws Exception {
+        jdbc.update("""
+                UPDATE events SET start_date = CURRENT_TIMESTAMP - INTERVAL '1 day',
+                    end_date = CURRENT_TIMESTAMP
+                WHERE event_id = 1
+                """);
+
+        mvc.perform(get("/api/events").param("q", "natfu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.items").isEmpty());
+
+        mvc.perform(get("/api/events/natfu-live-concert"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("natfu-live-concert"));
     }
 
     @Test

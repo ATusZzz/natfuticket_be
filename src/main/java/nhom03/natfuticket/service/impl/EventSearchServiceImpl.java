@@ -48,8 +48,11 @@ public class EventSearchServiceImpl implements EventSearchService {
         Instant fromTime = from == null ? null : from.atStartOfDay(eventZone).toInstant();
         Instant untilTime = to == null ? null : to.plusDays(1).atStartOfDay(eventZone).toInstant();
 
-        // Khi có khoảng ngày cụ thể, dùng bộ lọc ngày thay cho mốc hiện tại.
-        if (Boolean.TRUE.equals(request.upcoming()) && from == null && to == null) {
+        // Không lọc ngày thì chỉ hiện sự kiện chưa kết thúc.
+        boolean onlyActive = from == null && to == null;
+
+        // Nhóm sắp tới vẫn lấy suất chưa bắt đầu; lọc ngày được ưu tiên.
+        if (Boolean.TRUE.equals(request.upcoming()) && onlyActive) {
             fromTime = Instant.now();
         }
 
@@ -62,6 +65,7 @@ public class EventSearchServiceImpl implements EventSearchService {
                 request.category() == null ? "" : request.category().strip(),
                 request.ticketType() == null ? "" : request.ticketType(),
                 request.featured(),
+                onlyActive,
                 fromTime,
                 untilTime,
                 PageRequest.of(page, size)
