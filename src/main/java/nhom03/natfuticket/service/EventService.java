@@ -11,6 +11,7 @@ import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.request.ResetStaffPasswordRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
 import nhom03.natfuticket.dto.response.StaffAccountResponse;
 import nhom03.natfuticket.dto.response.CheckInProgressResponse;
@@ -41,6 +42,7 @@ public interface EventService {
     CreateStaffResponse createStaff(Long eventId, Long organizerUserId, CreateStaffRequest request);
     List<StaffAccountResponse> getEventStaff(Long eventId, Long organizerUserId);
     void deactivateStaff(Long eventId, Long accountId, Long organizerUserId);
+    void resetStaffPassword(Long eventId, Long accountId, Long organizerUserId, ResetStaffPasswordRequest request);
     CheckInProgressResponse getCheckInProgress(Long eventId, Long organizerUserId);
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */

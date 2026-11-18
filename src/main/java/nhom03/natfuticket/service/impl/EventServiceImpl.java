@@ -15,6 +15,7 @@ import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.dto.request.ResetStaffPasswordRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
 import nhom03.natfuticket.dto.response.StaffAccountResponse;
 import nhom03.natfuticket.dto.response.CheckInProgressResponse;
@@ -452,6 +453,26 @@ public class EventServiceImpl implements EventService {
         Account account = accountRepository.findById(accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản nhân viên."));
         if (account.getRole() != RoleEnum.STAFF) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tài khoản được chọn không phải nhân viên.");
         account.setIsActive(false); account.setSessionVersion(account.getSessionVersion() + 1); accountRepository.save(account);
+    }
+    @Override @Transactional
+    public void resetStaffPassword(Long eventId, Long accountId, Long organizerUserId, ResetStaffPasswordRequest request) {
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Xác nhận mật khẩu chưa khớp.");
+        }
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền đặt lại mật khẩu nhân viên của sự kiện này.");
+        }
+        staffAssignmentRepository.findByEvent_EventIdAndAccount_AccountId(eventId, accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nhân viên không thuộc sự kiện này."));
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản nhân viên."));
+        if (account.getRole() != RoleEnum.STAFF) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tài khoản được chọn không phải nhân viên.");
+        }
+        account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        account.setSessionVersion(account.getSessionVersion() + 1);
+        accountRepository.save(account);
     }
     @Override @Transactional(readOnly=true)
     public CheckInProgressResponse getCheckInProgress(Long eventId, Long organizerUserId) {
