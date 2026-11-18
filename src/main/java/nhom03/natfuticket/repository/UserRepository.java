@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
+
 public interface UserRepository extends JpaRepository<User, Long> {
     @Query("""
             SELECT u
@@ -16,4 +17,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
             WHERE a.accountId = :accountId
             """)
     Optional<User> findProfileByAccountId(@Param("accountId") Long accountId);
+
+    @Query(value = """
+            SELECT u.user_id FROM users u JOIN accounts a ON a.account_id=u.account_id
+            WHERE a.account_id=:accountId AND a.role='CUSTOMER' AND a.is_active AND a.is_email_verified FOR UPDATE OF u
+            """, nativeQuery = true)
+    Optional<Long> findCustomerForUpdate(@Param("accountId") long accountId);
+
+    @Query(value = """
+            SELECT user_id FROM users WHERE account_id=:accountId FOR UPDATE
+            """, nativeQuery = true)
+    long lockOwner(@Param("accountId") long accountId);
 }

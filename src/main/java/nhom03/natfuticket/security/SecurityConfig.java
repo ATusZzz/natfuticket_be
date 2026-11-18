@@ -96,7 +96,7 @@ public class SecurityConfig {
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
         configuration.setAllowedHeaders(
-                List.of("Content-Type", "Accept", "X-XSRF-TOKEN")
+                List.of("Content-Type", "Accept", "X-XSRF-TOKEN", "Idempotency-Key")
         );
         configuration.setAllowCredentials(true);
 

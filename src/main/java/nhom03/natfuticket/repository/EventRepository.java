@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+
 public interface EventRepository extends JpaRepository<Event, Long> {
 
     String MATCHED_EVENTS = """
@@ -130,7 +131,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                    v.city AS city, v.latitude AS latitude, v.longitude AS longitude,
                    t.ticketTypeId AS ticketTypeId, t.name AS ticketName,
                    t.description AS ticketDescription, t.price AS price,
-                   t.totalQuantity AS totalQuantity, t.soldQuantity AS soldQuantity,
+                   t.totalQuantity AS totalQuantity, t.soldQuantity AS soldQuantity, t.reservedQuantity AS reservedQuantity,
                    t.maxPerOrder AS maxPerOrder, t.saleStartAt AS saleStartAt,
                    t.saleEndAt AS saleEndAt
             FROM Show s
@@ -205,6 +206,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
         BigDecimal getPrice();
         Integer getTotalQuantity();
         Integer getSoldQuantity();
+        Integer getReservedQuantity();
         Integer getMaxPerOrder();
         Instant getSaleStartAt();
         Instant getSaleEndAt();
@@ -228,4 +230,9 @@ public interface EventRepository extends JpaRepository<Event, Long> {
         String getCity();
         BigDecimal getPriceFrom();
     }
+
+    @Query(value = """
+            SELECT event_id FROM events WHERE event_id=:eventId FOR SHARE
+            """, nativeQuery = true)
+    Long lockEvent(@Param("eventId") long eventId);
 }

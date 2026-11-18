@@ -79,7 +79,7 @@ public class EventDetailServiceImpl implements EventDetailService {
                 .filter(row -> row.getTicketTypeId() != null)
                 .map(row -> new EventDetailResponse.TicketTypeInfo(
                         row.getTicketTypeId(), row.getTicketName(), row.getTicketDescription(),
-                        row.getPrice(), row.getTotalQuantity() - row.getSoldQuantity(),
+                        row.getPrice(), Math.max(0, row.getTotalQuantity() - row.getSoldQuantity() - (row.getReservedQuantity() == null ? 0 : row.getReservedQuantity())),
                         row.getMaxPerOrder(), row.getSaleStartAt(), row.getSaleEndAt()
                 ))
                 .toList();

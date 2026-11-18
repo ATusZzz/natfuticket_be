@@ -11,6 +11,8 @@ import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 
+import java.util.Optional;
+
 public interface ShowRepository extends JpaRepository<Show, Long> {
 
     @Query("SELECT s.venue.venueId FROM Show s WHERE s.event.eventId = :eventId ORDER BY s.showId")
@@ -51,4 +53,15 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
         Long getSoldTickets();
         BigDecimal getRevenue();
     }
+
+    @Query(value = """
+            SELECT event_id FROM shows WHERE show_id=:showId
+            """, nativeQuery = true)
+    Optional<Long> findEventId(@Param("showId") long showId);
+
+    @Query(value = """
+            SELECT s.show_id AS "id",s.event_id AS "eventId",e.status AS "eventStatus",to_char(e.end_date AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "eventEnd",s.status,to_char(s.end_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "end"
+            FROM shows s JOIN events e ON e.event_id=s.event_id WHERE s.show_id=:showId FOR SHARE OF s
+            """, nativeQuery = true)
+    Optional<BookingShowRow> findShowRow(@Param("showId") long showId);
 }

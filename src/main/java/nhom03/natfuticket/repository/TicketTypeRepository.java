@@ -1,14 +1,14 @@
 package nhom03.natfuticket.repository;
 
 import nhom03.natfuticket.entity.TicketType;
-import nhom03.natfuticket.enums.BookingStatusEnum;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.Instant;
 import java.util.List;
+
+import java.util.Optional;
 
 public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
 
@@ -23,23 +23,15 @@ public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
                    t.soldQuantity AS soldQuantity,
                    t.saleStartAt AS saleStartAt,
                    t.saleEndAt AS saleEndAt,
-                   COALESCE(SUM(CASE WHEN b.status = :pendingStatus
-                                      AND b.expiresAt > :now
-                                     THEN d.quantity ELSE 0 END), 0) AS heldQuantity
+                   CAST(t.reservedQuantity AS long) AS heldQuantity
             FROM TicketType t
             JOIN t.show s
             JOIN s.venue v
-            LEFT JOIN t.bookingDetails d
-            LEFT JOIN d.booking b
             WHERE s.event.eventId = :eventId
-            GROUP BY s.showId, s.showName, s.startTime, v.name,
-                     t.ticketTypeId, t.name, t.totalQuantity, t.soldQuantity, t.saleStartAt, t.saleEndAt
             ORDER BY s.startTime ASC, s.showId ASC, t.ticketTypeId ASC
             """)
     List<TicketTypeQuantityRow> findTicketQuantitiesByEventId(
-            @Param("eventId") Long eventId,
-            @Param("now") Instant now,
-            @Param("pendingStatus") BookingStatusEnum pendingStatus
+            @Param("eventId") Long eventId
     );
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -48,4 +40,16 @@ public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
             WHERE t.show.showId IN (SELECT s.showId FROM Show s WHERE s.event.eventId = :eventId)
             """)
     void deleteAllByEventId(@Param("eventId") Long eventId);
+
+    @Query(value = """
+            SELECT ticket_type_id AS "id",show_id AS "showId",name,price,total_quantity-sold_quantity-reserved_quantity AS "available",max_per_order AS "maxPerOrder",to_char(sale_start_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "saleStart",to_char(sale_end_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "saleEnd"
+            FROM ticket_types WHERE ticket_type_id=:id FOR UPDATE
+            """, nativeQuery = true)
+    Optional<BookingStockRow> findStockRow(@Param("id") long id);
+
+    @Modifying
+    @Query(value = """
+            UPDATE ticket_types SET reserved_quantity=reserved_quantity+:quantity WHERE ticket_type_id=:id
+            """, nativeQuery = true)
+    int changeReserved(@Param("id") long id, @Param("quantity") int quantity);
 }
