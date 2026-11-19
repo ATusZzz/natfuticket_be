@@ -1,0 +1,124 @@
+package nhom03.natfuticket.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import nhom03.natfuticket.dto.RefundCommand;
+import nhom03.natfuticket.dto.RefundResult;
+import nhom03.natfuticket.entity.PaymentReceipt;
+import nhom03.natfuticket.entity.Refund;
+import nhom03.natfuticket.repository.RefundRepository;
+import nhom03.natfuticket.service.PaymentGateway;
+import nhom03.natfuticket.service.PaymentGatewaySelector;
+import nhom03.natfuticket.service.RefundService;
+import nhom03.natfuticket.service.SePaySandboxService;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientResponseException;
+
+import java.time.Instant;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class RefundServiceImpl implements RefundService {
+    private final RefundRepository refunds;
+    private final PaymentGatewaySelector gateways;
+    private final SePaySandboxService sandbox;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long requestRefund(PaymentReceipt receipt, String reason) {
+        String key = "refund-receipt-" + receipt.getReceiptId();
+        return refunds.findByBusinessKey(key)
+                .map(Refund::getRefundId)
+                .orElseGet(
+                        () -> {
+                            Refund r = new Refund();
+                            r.setPaymentReceipt(receipt);
+                            r.setBusinessKey(key);
+                            r.setIdempotencyKey(key);
+                            r.setAmount(receipt.getAmount());
+                            r.setReason(reason);
+                            r.setStatus("WAITING");
+                            r.setAttemptCount(0);
+                            r.setCreatedAt(Instant.now());
+                            return refunds.save(r).getRefundId();
+                        });
+    }
+
+    @Override
+    public void executeRefund(long id) {
+        // Nhận quyền xử lý trong DB rồi gọi SePay bên ngoài khóa đơn.
+        if (refunds.prepareAttempt(id) != 1) return;
+        Refund r = refunds.findWithReceipt(id).orElseThrow();
+        PaymentGateway gateway = gateways.select(r.getPaymentReceipt().getProvider());
+        try {
+            RefundResult result =
+                    r.getGatewayRefundId() != null
+                            ? gateway.getRefund(r.getGatewayRefundId())
+                            : gateway.refund(
+                                    new RefundCommand(
+                                            gateway.findTransaction(
+                                                    r.getPaymentReceipt().getBankReference()),
+                                            r.getAmount(),
+                                            r.getIdempotencyKey()));
+            applyGatewayResult(id, result);
+        } catch (RestClientResponseException ex) {
+            boolean terminal =
+                    ex.getStatusCode().is4xxClientError() && ex.getStatusCode().value() != 429;
+            refunds.applyGatewayResult(
+                    id,
+                    terminal ? "FAILED" : "NEEDS_REVIEW",
+                    null,
+                    "Cổng thanh toán chưa hoàn tất yêu cầu (HTTP "
+                            + ex.getStatusCode().value()
+                            + ").");
+        } catch (Exception ex) {
+            refunds.applyGatewayResult(
+                    id,
+                    "NEEDS_REVIEW",
+                    null,
+                    "Chưa xác định được kết quả hoàn tiền. Cần kiểm tra giao dịch gốc.");
+        }
+    }
+
+    @Override
+    public void checkRefund(long id) {
+        Refund r = refunds.findWithReceipt(id).orElseThrow();
+        if ("SUCCEEDED".equals(r.getStatus())) {
+            sandbox.completeRefundTransfer(id);
+            return;
+        }
+        if (r.getGatewayRefundId() == null) return;
+        applyGatewayResult(
+                id,
+                gateways.select(r.getPaymentReceipt().getProvider())
+                        .getRefund(r.getGatewayRefundId()));
+    }
+
+    @Override
+    public void retryRefund(long id) {
+        executeRefund(id);
+    }
+
+    private void applyGatewayResult(long id, RefundResult result) {
+        String status =
+                switch (result.status()) {
+                    case "succeeded" -> "SUCCEEDED";
+                    case "failed", "rejected" -> "FAILED";
+                    case "pending" -> "PENDING";
+                    default -> "NEEDS_REVIEW";
+                };
+        refunds.applyGatewayResult(id, status, result.refundId(), null);
+        if ("SUCCEEDED".equals(status)) {
+            try {
+                sandbox.completeRefundTransfer(id);
+            } catch (Exception ex) {
+                log.warn("Cần kiểm tra bước mô phỏng nhận hoàn {}", id);
+            }
+        }
+    }
+}

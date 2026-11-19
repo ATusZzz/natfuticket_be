@@ -48,6 +48,9 @@ public class Ticket {
     @Column(name = "ticket_code", nullable = false, unique = true, length = 64)
     private String ticketCode;
 
+    @Column(name = "issued_index")
+    private Integer issuedIndex;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private TicketStatusEnum status = TicketStatusEnum.VALID;

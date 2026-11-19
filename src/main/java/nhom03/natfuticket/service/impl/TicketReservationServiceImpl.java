@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -39,5 +40,29 @@ public class TicketReservationServiceImpl implements TicketReservationService {
             ticketTypes.changeReserved(line.getTicketTypeId(), -line.getQuantity());
         }
         bookings.cancelOrder(bookingId, reason, time);
+    }
+
+    @Override
+    public void convertHeldToSold(long bookingId) {
+        for (BookingLineRow line : details.findLines(bookingId)) {
+            lockStock(line.getTicketTypeId());
+            if (ticketTypes.sellReserved(line.getTicketTypeId(), line.getQuantity()) != 1)
+                throw new IllegalStateException("Số lượng vé giữ không khớp.");
+}
+    }
+
+    @Override
+    public boolean recoverExpiredReservation(long bookingId) {
+        // Khóa đủ các loại vé rồi mới quyết định bán lại, tránh cập nhật dở dang.
+        List<BookingLineRow> lines = details.findLines(bookingId);
+        boolean enough = true;
+        for (BookingLineRow line : lines)
+            if (lockStock(line.getTicketTypeId()).getAvailable() < line.getQuantity())
+                enough = false;
+        if (!enough) return false;
+        for (BookingLineRow line : lines)
+            if (ticketTypes.sellAvailable(line.getTicketTypeId(), line.getQuantity()) != 1)
+                throw new IllegalStateException("Không thể xác nhận tồn kho.");
+        return true;
     }
 }

@@ -123,7 +123,7 @@ public class SecurityConfig {
                 )
                 .csrf(csrf ->
                         csrf.spa().csrfTokenRepository(csrfTokenRepository())
-                )
+                                        .ignoringRequestMatchers("/api/payments/sepay/webhook"))
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
@@ -135,6 +135,15 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                                        .requestMatchers(
+                                                HttpMethod.POST, "/api/payments/sepay/webhook")
+                                        .permitAll()
+                                        .requestMatchers(
+                                                "/api/users/transactions",
+                                                "/api/users/transactions/**",
+                                                "/api/users/tickets",
+                                                "/api/users/tickets/**")
+                                        .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/banners", "/api/banners/images/*", "/api/platform-config").permitAll()
                         .requestMatchers("/api/admin", "/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/bookings", "/api/bookings/**", "/api/users/bookings").hasRole("CUSTOMER")
@@ -157,13 +166,17 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.UNAUTHORIZED,
-                                        "Bạn cần đăng nhập hoặc phiên đăng nhập đã hết hiệu lực")
+                                                                "Bạn cần đăng nhập hoặc phiên đăng"
+                                                                    + " nhập đã hết hiệu lực")
                         )
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.FORBIDDEN,
                                         exception instanceof CsrfException
-                                                ? "CSRF token thiếu hoặc không hợp lệ"
-                                                : "Bạn không có quyền thực hiện thao tác này")
+                                                ? "CSRF token thiếu hoặc"
+                                                                              + " không hợp lệ"
+                                                                        : "Bạn không có quyền thực"
+                                                                              + " hiện thao tác"
+                                                                              + " này")
                         )
                 )
                 .authenticationProvider(

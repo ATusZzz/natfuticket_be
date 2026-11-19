@@ -20,6 +20,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 import static org.springframework.http.HttpStatus.*;
+import nhom03.natfuticket.service.PaymentConfirmationService;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +34,7 @@ public class BookingServiceImpl implements BookingService {
     private final SystemSettingsRepository settingsRepository;
     private final BookingDetailRepository details;
     private final TicketReservationService reservations;
+    private final PaymentConfirmationService confirmation;
 
     @Override
     public BookingResponse create(long accountId, String key, CreateBookingRequest raw) {
@@ -135,6 +137,7 @@ public class BookingServiceImpl implements BookingService {
         long id=repository.insert(userId,code,key,hash,request.contactName(),request.contactEmail(),request.contactPhone(),
                 now,expires,amounts.subtotal(),settings.getFeePercent(),amounts.fee());
         for (int i=0;i<stocks.size();i++) reservations.reserve(id,stocks.get(i),request.items().get(i).quantity());
+        if (amounts.total().signum() == 0) confirmation.confirmFreeBooking(id);
         return detail(userId,code);
     }
 
@@ -215,7 +218,10 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingResponse.PaymentInfo toPayment(BookingPaymentRow row) {
-        return new BookingResponse.PaymentInfo(row.getTransactionCode(),row.getMethod(),row.getStatus(),row.getAmount(),parseTime(row.getPaidAt()));
+        return new BookingResponse.PaymentInfo(row.getTransactionCode(),row.getMethod(),row.getStatus(),row.getAmount(),parseTime(row.getPaidAt()),
+                row.getReason(),
+                row.getRefundStatus(),
+                row.getRefundAmount());
     }
 
 }
