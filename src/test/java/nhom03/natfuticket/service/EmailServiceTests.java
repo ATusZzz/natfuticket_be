@@ -14,8 +14,156 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import jakarta.mail.Multipart;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import nhom03.natfuticket.config.SePayConfig;
+import nhom03.natfuticket.dto.ReceiptData;
+import nhom03.natfuticket.entity.Booking;
+import nhom03.natfuticket.entity.BookingDetail;
+import nhom03.natfuticket.entity.Event;
+import nhom03.natfuticket.entity.Show;
+import nhom03.natfuticket.entity.TicketType;
+import nhom03.natfuticket.entity.Venue;
+import nhom03.natfuticket.enums.BookingStatusEnum;
+import nhom03.natfuticket.repository.BookingRepository;
+import nhom03.natfuticket.repository.PaymentRepository;
+import nhom03.natfuticket.service.impl.PDFServiceImpl;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Properties;
 
 class EmailServiceTests {
+    @Test
+    void confirmationUsesHtmlAndReadablePdfWithoutIssuingTicketsAgain() throws Exception {
+        BookingRepository bookings = mock(BookingRepository.class);
+        PaymentRepository payments = mock(PaymentRepository.class);
+        JavaMailSender sender = mock(JavaMailSender.class);
+        SePayConfig config = mock(SePayConfig.class);
+        when(config.getFrontendUrl()).thenReturn("http://localhost:5173");
+        var service =
+                new EmailServiceImpl(
+                        sender,
+                        bookings,
+                        payments,
+                        new PDFServiceImpl(),
+                        config,
+                        mock(ThreadPoolTaskExecutor.class));
+        ReflectionTestUtils.setField(service, "fromEmail", "sender@example.invalid");
+        var b = new Booking();
+        b.setBookingId(1L);
+        b.setBookingCode("NATFU-EMAIL-TEST");
+        b.setContactName("Người mua kiểm thử");
+        b.setContactEmail("buyer@example.invalid");
+        b.setContactPhone("0901234567");
+        b.setSubtotal(new BigDecimal("200000"));
+        b.setPlatformFeeAmount(new BigDecimal("10000"));
+        b.setTotalAmount(new BigDecimal("210000"));
+        b.setBookingDate(Instant.parse("2026-11-19T10:00:00Z"));
+        var event = new Event();
+        event.setTitle("Sự kiện kiểm thử");
+        var venue = new Venue();
+        venue.setName("Nhà hát kiểm thử");
+        var show = new Show();
+        show.setEvent(event);
+        show.setVenue(venue);
+        show.setShowName("Suất tối");
+        show.setStartTime(Instant.parse("2026-12-05T12:00:00Z"));
+        var type = new TicketType();
+        type.setName("Vé thường");
+        type.setShow(show);
+        var line = new BookingDetail();
+        line.setTicketType(type);
+        line.setQuantity(2);
+        line.setUnitPrice(new BigDecimal("100000"));
+        line.setSubtotal(new BigDecimal("200000"));
+        b.getDetails().add(line);
+        when(bookings.claimEmail(1L)).thenReturn(1);
+        when(bookings.findForReceipt(1L)).thenReturn(Optional.of(b));
+        when(payments.findSuccessful(1L)).thenReturn(List.of());
+        var message = new MimeMessage(Session.getInstance(new Properties()));
+        when(sender.createMimeMessage()).thenReturn(message);
+        service.sendPaymentConfirmationAsync(1L);
+        verify(sender).send(message);
+        verify(bookings).saveEmailResult(1L, "SENT", null, null);
+        var body = new ByteArrayOutputStream();
+        message.writeTo(body);
+        assertTrue(message.getContentType().contains("multipart"));
+        Multipart mixed = (Multipart) message.getContent();
+        Multipart related = (Multipart) mixed.getBodyPart(0).getContent();
+        String html = (String) related.getBodyPart(0).getContent();
+        assertTrue(html.contains("Người mua kiểm thử"));
+        assertTrue(html.contains("Sự kiện kiểm thử"));
+        assertTrue(html.contains("NATFU-EMAIL-TEST"));
+        assertFalse(html.contains("{{"));
+        assertEquals("Xac-nhan-NATFU-EMAIL-TEST.pdf", mixed.getBodyPart(1).getFileName());
+        var receipt =
+                new ReceiptData(
+                        1L,
+                        b.getBookingCode(),
+                        b.getContactEmail(),
+                        b.getContactName(),
+                        b.getContactPhone(),
+                        event.getTitle(),
+                        show.getShowName(),
+                        show.getStartTime(),
+                        venue.getName(),
+                        b.getBookingDate(),
+                        b.getSubtotal(),
+                        b.getPlatformFeeAmount(),
+                        b.getTotalAmount(),
+                        List.of(
+                                new ReceiptData.Item(
+                                        type.getName(),
+                                        2,
+                                        line.getUnitPrice(),
+                                        line.getSubtotal())));
+        byte[] pdf = new PDFServiceImpl().createReceipt(receipt);
+        var reader = new PdfReader(pdf);
+        String text = new PdfTextExtractor(reader).getTextFromPage(1);
+        assertTrue(text.contains("Người mua kiểm thử"));
+        assertTrue(text.contains("210.000"));
+        reader.close();
+        doThrow(new MailSendException("smtp-unavailable")).when(sender).send(message);
+        assertDoesNotThrow(() -> service.sendPaymentConfirmationAsync(1L));
+        verify(bookings)
+                .saveEmailResult(
+                        1L,
+                        "FAILED",
+                        "EMAIL",
+                        "Chưa thể gửi email xác nhận. Bạn vẫn có thể xem vé trong Vé của tôi.");
+    }
+
+    @Test
+    void resendCooldownRejectsRepeatedRequestsBeforeSchedulingEmail() {
+        BookingRepository bookings = mock(BookingRepository.class);
+        ThreadPoolTaskExecutor executor = mock(ThreadPoolTaskExecutor.class);
+        Booking booking = new Booking();
+        booking.setBookingId(12L);
+        booking.setStatus(BookingStatusEnum.CONFIRMED);
+        when(bookings.findOwnedBooking(4L, "NATFU-RESEND")).thenReturn(Optional.of(booking));
+        when(bookings.claimEmail(12L)).thenReturn(0);
+        EmailServiceImpl service =
+                new EmailServiceImpl(
+                        mailSender,
+                        bookings,
+                        mock(PaymentRepository.class),
+                        mock(PDFService.class),
+                        mock(SePayConfig.class),
+                        executor);
+        ResponseStatusException error =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () -> service.resendConfirmationEmail(4L, "NATFU-RESEND"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, error.getStatusCode());
+        verifyNoInteractions(executor, mailSender);
+    }
 
     private JavaMailSender mailSender;
     private EmailServiceImpl emailService;
@@ -23,7 +171,12 @@ class EmailServiceTests {
     @BeforeEach
     void setUp() {
         mailSender = mock(JavaMailSender.class);
-        emailService = new EmailServiceImpl(mailSender);
+        emailService = new EmailServiceImpl(mailSender,
+                        mock(BookingRepository.class),
+                        mock(PaymentRepository.class),
+                        mock(PDFService.class),
+                        mock(SePayConfig.class),
+                        mock(ThreadPoolTaskExecutor.class));
         ReflectionTestUtils.setField(emailService, "fromEmail", "sender@natfu.test");
     }
 

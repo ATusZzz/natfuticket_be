@@ -14,7 +14,10 @@ public record BookingResponse(
         BigDecimal totalAmount, List<Item> items, List<PaymentInfo> payments
 ) {
     public record Item(Long ticketTypeId, String name, int quantity, BigDecimal unitPrice, BigDecimal subtotal) {}
-    public record PaymentInfo(String transactionCode, String method, String status, BigDecimal amount, Instant paidAt) {}
+    public record PaymentInfo(String transactionCode, String method, String status, BigDecimal amount, Instant paidAt,
+            String reason,
+            String refundStatus,
+            BigDecimal refundAmount) {}
     public record Summary(String bookingCode, String status, String cancelReason, Instant bookingDate,
                           Instant expiresAt, Instant serverTime, String eventTitle, String eventSlug,
                           String thumbnailUrl, String showName, Instant startsAt, String venueName,

@@ -45,6 +45,24 @@ public class Booking {
     @Column(name = "booking_code", nullable = false, unique = true, length = 50)
     private String bookingCode;
 
+    @Column(name = "payment_code", unique = true, length = 40)
+    private String paymentCode;
+
+    @Column(name = "email_status", length = 20)
+    private String emailStatus = "PENDING";
+
+    @Column(name = "email_failure_step", length = 20)
+    private String emailFailureStep;
+
+    @Column(name = "email_last_error", length = 500)
+    private String emailLastError;
+
+    @Column(name = "email_last_attempt_at")
+    private Instant emailLastAttemptAt;
+
+    @Column(name = "email_sent_at")
+    private Instant emailSentAt;
+
     @Column(name = "contact_name", nullable = false, length = 150)
     private String contactName;
 
