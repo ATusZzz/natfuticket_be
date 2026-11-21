@@ -21,6 +21,13 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
                     + " WHERE t.ticketCode=:code")
     Optional<Ticket> findForCheckIn(@Param("code") String code);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            "SELECT t FROM Ticket t JOIN FETCH t.show s JOIN FETCH s.event JOIN FETCH t.ticketType"
+                    + " WHERE t.ticketCode=:code AND t.qrTokenHash=:qrTokenHash")
+    Optional<Ticket> findForCheckInByQrReference(
+            @Param("code") String code, @Param("qrTokenHash") String qrTokenHash);
+
     String OWNED_FROM =
             " FROM Ticket t JOIN t.bookingDetail d JOIN d.booking b JOIN b.user u JOIN t.show s"
                     + " JOIN s.event e WHERE u.account.accountId=:accountId ";

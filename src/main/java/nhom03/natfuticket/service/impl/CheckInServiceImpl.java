@@ -1,5 +1,7 @@
 package nhom03.natfuticket.service.impl;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -13,6 +15,7 @@ import nhom03.natfuticket.repository.AccountRepository;
 import nhom03.natfuticket.repository.StaffAssignmentRepository;
 import nhom03.natfuticket.repository.TicketRepository;
 import nhom03.natfuticket.service.CheckInService;
+import nhom03.natfuticket.service.TicketQrService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +28,12 @@ public class CheckInServiceImpl implements CheckInService {
     private final TicketRepository tickets;
     private final AccountRepository accounts;
     private final StaffAssignmentRepository assignments;
+    private final TicketQrService ticketQr;
 
     @Override
     @Transactional
     public CheckInResponse checkIn(CheckInRequest request, Long accountId) {
-        Ticket ticket = tickets.findForCheckIn(request.ticketCode().trim().replace("#", ""))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy vé."));
+        Ticket ticket = resolveTicket(request);
         var account = accounts.findById(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ."));
         var event = ticket.getShow().getEvent();
@@ -57,5 +60,25 @@ public class CheckInServiceImpl implements CheckInService {
         ticket.setCheckInTime(Instant.now());
         tickets.save(ticket);
         return new CheckInResponse(ticket.getTicketCode(), ticket.getHolderName(), event.getTitle(), ticket.getShow().getShowName(), ticket.getTicketType().getName(), ticket.getCheckInTime());
+    }
+
+    private Ticket resolveTicket(CheckInRequest request) {
+        if (request.qrToken() == null || request.qrToken().isBlank()) {
+            return tickets.findForCheckIn(request.ticketCode().trim().replace("#", ""))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy vé."));
+        }
+
+        try {
+            Claims claims = ticketQr.verifyToken(request.qrToken().trim());
+            String ticketCode = claims.getSubject();
+            Object hashClaim = claims.get("qr_token_hash");
+            if (ticketCode == null || ticketCode.isBlank() || !(hashClaim instanceof String qrTokenHash) || qrTokenHash.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã QR không hợp lệ.");
+            }
+            return tickets.findForCheckInByQrReference(ticketCode, qrTokenHash)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mã QR không khớp với vé hợp lệ."));
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã QR không hợp lệ hoặc đã hết hạn.");
+        }
     }
 }
