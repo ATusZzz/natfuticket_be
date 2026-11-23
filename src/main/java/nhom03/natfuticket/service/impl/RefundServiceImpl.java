@@ -11,7 +11,7 @@ import nhom03.natfuticket.repository.RefundRepository;
 import nhom03.natfuticket.service.PaymentGateway;
 import nhom03.natfuticket.service.PaymentGatewaySelector;
 import nhom03.natfuticket.service.RefundService;
-import nhom03.natfuticket.service.SePaySandboxService;
+import nhom03.natfuticket.service.RefundCompletionService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,7 +26,7 @@ import java.time.Instant;
 public class RefundServiceImpl implements RefundService {
     private final RefundRepository refunds;
     private final PaymentGatewaySelector gateways;
-    private final SePaySandboxService sandbox;
+    private final RefundCompletionService completion;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -89,7 +89,7 @@ public class RefundServiceImpl implements RefundService {
     public void checkRefund(long id) {
         Refund r = refunds.findWithReceipt(id).orElseThrow();
         if ("SUCCEEDED".equals(r.getStatus())) {
-            sandbox.completeRefundTransfer(id);
+            completion.completeSuccessfulRefund(id);
             return;
         }
         if (r.getGatewayRefundId() == null) return;
@@ -114,11 +114,7 @@ public class RefundServiceImpl implements RefundService {
                 };
         refunds.applyGatewayResult(id, status, result.refundId(), null);
         if ("SUCCEEDED".equals(status)) {
-            try {
-                sandbox.completeRefundTransfer(id);
-            } catch (Exception ex) {
-                log.warn("Cần kiểm tra bước mô phỏng nhận hoàn {}", id);
-            }
+            completion.completeSuccessfulRefund(id);
         }
     }
 }

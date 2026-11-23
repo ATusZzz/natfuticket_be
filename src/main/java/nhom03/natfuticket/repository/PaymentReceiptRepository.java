@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
 
 public interface PaymentReceiptRepository extends JpaRepository<PaymentReceipt, Long> {
     @Query(
@@ -38,4 +39,14 @@ ON CONFLICT(provider,account_number,provider_transaction_id) DO NOTHING RETURNIN
             "select r from PaymentReceipt r join fetch r.booking b join fetch b.user u join fetch"
                     + " u.account where r.receiptId=:id")
     Optional<PaymentReceipt> findWithBooking(long id);
+
+    /** Only bookings wholly belonging to the cancelled event can receive a full booking refund. */
+    @Query(
+            "select r from PaymentReceipt r join fetch r.booking b where r.status='CONFIRMED'"
+                    + " and b.status=nhom03.natfuticket.enums.BookingStatusEnum.CONFIRMED"
+                    + " and exists (select d from BookingDetail d where d.booking=b"
+                    + " and d.ticketType.show.event.eventId=:eventId)"
+                    + " and not exists (select d from BookingDetail d where d.booking=b"
+                    + " and d.ticketType.show.event.eventId<>:eventId)")
+    List<PaymentReceipt> findRefundableForCancelledEvent(long eventId);
 }

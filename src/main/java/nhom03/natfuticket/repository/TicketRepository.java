@@ -7,6 +7,7 @@ import nhom03.natfuticket.entity.Ticket;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -72,4 +73,13 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     @Query("SELECT count(t) FROM Ticket t WHERE t.bookingDetail.bookingDetailId=:id")
     long countIssued(long id);
+
+    @Modifying
+    @Query(
+            value =
+                    "UPDATE tickets t SET status='CANCELLED',version=version+1 FROM booking_details d"
+                            + " WHERE t.booking_detail_id=d.booking_detail_id AND d.booking_id=:bookingId"
+                            + " AND t.status<>'CANCELLED'",
+            nativeQuery = true)
+    int cancelForRefundedBooking(@Param("bookingId") long bookingId);
 }

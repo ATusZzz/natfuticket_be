@@ -50,6 +50,7 @@ import nhom03.natfuticket.repository.OrganizerBookingRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
 import nhom03.natfuticket.service.EventService;
+import nhom03.natfuticket.service.EventRefundService;
 import nhom03.natfuticket.util.SlugUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -95,6 +96,7 @@ public class EventServiceImpl implements EventService {
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
     private final StaffAssignmentRepository staffAssignmentRepository;
+    private final EventRefundService eventRefunds;
 
     @Override
     @Transactional
@@ -518,18 +520,23 @@ public class EventServiceImpl implements EventService {
             }
         }
 
-        // Main Flow 6: Kích hoạt Use case Auto Refund to Customers đối với các Booking đủ điều kiện.
-        // (Tạm thời ghi log placeholder do module tự động hoàn tiền chưa hoàn thiện; sẽ tích hợp sau).
-        log.info("Hủy sự kiện eventId={} organizerUserId={} cancelledShows={} reason='{}'. "
-                        + "Auto Refund to Customers sẽ được kích hoạt khi module hoàn tiền hoàn thiện.",
-                eventId, organizerUserId, cancelledShowsCount, cleanReason);
+        // Main Flow 6: create idempotent refunds now; external SePay calls run after this transaction commits.
+        int refundCount = eventRefunds.requestRefundsForCancelledEvent(eventId);
+        log.info(
+                "Hủy sự kiện eventId={} organizerUserId={} cancelledShows={} refunds={} reason='{}'.",
+                eventId,
+                organizerUserId,
+                cancelledShowsCount,
+                refundCount,
+                cleanReason);
 
         return new CancelEventResponse(
                 event.getEventId(),
                 event.getStatus().name(),
                 cancelledShowsCount,
                 cleanReason,
-                "Đã hủy sự kiện thành công. Hệ thống đã ngừng mở bán vé và hủy các suất diễn chưa diễn ra."
+                "Đã hủy sự kiện thành công. Hệ thống đã ngừng mở bán vé, hủy các suất diễn chưa diễn ra và tạo "
+                        + refundCount + " yêu cầu hoàn tiền."
         );
     }
 

@@ -148,6 +148,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 """, nativeQuery = true)
     int cancelOrder(@Param("id") long id, @Param("reason") String reason, @Param("time") Instant time);
 
+    @Modifying
+    @Query(
+            value =
+                    "UPDATE bookings SET status='REFUNDED',cancel_reason='EVENT_CANCELLED',"
+                            + " cancelled_at=clock_timestamp() WHERE booking_id=:id"
+                            + " AND status='CONFIRMED'",
+            nativeQuery = true)
+    int markRefundedForCancelledEvent(@Param("id") long id);
+
     @Query(value =
                     """
             SELECT u.account_id AS "accountId",b.booking_code AS "code" FROM bookings b JOIN users u ON u.user_id=b.user_id
