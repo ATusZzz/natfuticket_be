@@ -19,4 +19,16 @@ public class AsyncConfig {
         e.setAwaitTerminationSeconds(20);
         return e;
     }
+
+    @Bean("refundExecutor")
+    public ThreadPoolTaskExecutor refundExecutor() {
+        ThreadPoolTaskExecutor e = new ThreadPoolTaskExecutor();
+        e.setCorePoolSize(2);
+        e.setMaxPoolSize(4);
+        e.setQueueCapacity(100);
+        e.setThreadNamePrefix("refund-dispatch-");
+        e.setWaitForTasksToCompleteOnShutdown(true);
+        e.setAwaitTerminationSeconds(30);
+        return e;
+    }
 }

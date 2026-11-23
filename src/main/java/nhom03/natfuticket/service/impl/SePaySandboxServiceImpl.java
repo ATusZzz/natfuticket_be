@@ -7,11 +7,9 @@ import nhom03.natfuticket.dto.SandboxTransferRequest;
 import nhom03.natfuticket.dto.SandboxTransferResult;
 import nhom03.natfuticket.dto.response.SandboxPaymentResponse;
 import nhom03.natfuticket.entity.Booking;
-import nhom03.natfuticket.entity.Refund;
 import nhom03.natfuticket.entity.SandboxTransfer;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.BookingRepository;
-import nhom03.natfuticket.repository.RefundRepository;
 import nhom03.natfuticket.repository.SandboxTransferRepository;
 import nhom03.natfuticket.service.SandboxGateway;
 import nhom03.natfuticket.service.SePaySandboxService;
@@ -28,7 +26,6 @@ import java.time.Instant;
 public class SePaySandboxServiceImpl implements SePaySandboxService {
     private final BookingRepository bookings;
     private final SandboxTransferRepository transfers;
-    private final RefundRepository refunds;
     private final SandboxGateway gateway;
     private final SePayConfig config;
 
@@ -67,23 +64,6 @@ public class SePaySandboxServiceImpl implements SePaySandboxService {
         creditIfNeeded(id);
         return new SandboxPaymentResponse(
                 "WAITING_CONFIRMATION", "Đã chuyển khoản. Đang chờ xác nhận.");
-    }
-
-    @Override
-    public void completeRefundTransfer(long refundId) {
-        Refund r = refunds.findWithReceipt(refundId).orElseThrow();
-        if (!"SUCCEEDED".equals(r.getStatus())) return;
-        Booking b = r.getPaymentReceipt().getBooking();
-        long id =
-                transfers.prepareTransfer(
-                        b.getBookingId(),
-                        refundId,
-                        "REFUND-" + refundId,
-                        config.getBankAccountId(),
-                        config.getBuyerBankAccountId(),
-                        r.getAmount());
-        debitIfNeeded(id);
-        creditIfNeeded(id);
     }
 
     private void debitIfNeeded(long id) {

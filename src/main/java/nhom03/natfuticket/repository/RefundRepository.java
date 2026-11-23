@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface RefundRepository extends JpaRepository<Refund, Long> {
     Optional<Refund> findByBusinessKey(String key);
@@ -37,4 +38,10 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
                         + " WHERE refund_id=:id",
             nativeQuery = true)
     int applyGatewayResult(long id, String status, String gatewayId, String error);
+
+    @Query(
+            value =
+                    "SELECT refund_id FROM refunds WHERE status='PENDING' ORDER BY refund_id LIMIT 100",
+            nativeQuery = true)
+    List<Long> findPendingIds();
 }
