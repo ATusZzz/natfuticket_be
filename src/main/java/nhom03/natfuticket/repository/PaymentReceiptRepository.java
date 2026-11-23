@@ -10,6 +10,9 @@ import java.time.Instant;
 import java.util.Optional;
 
 public interface PaymentReceiptRepository extends JpaRepository<PaymentReceipt, Long> {
+    @Query("select r.bankReference from PaymentReceipt r where r.payment.paymentId=:paymentId")
+    Optional<String> findBankReferenceByPaymentId(long paymentId);
+
     @Query(
             value =
                     """

@@ -7,6 +7,7 @@ import java.util.List;
 public record ReceiptData(
         Long bookingId,
         String bookingCode,
+        String bankReference,
         String email,
         String contactName,
         String contactPhone,

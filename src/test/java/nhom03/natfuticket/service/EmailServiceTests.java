@@ -3,6 +3,8 @@ package nhom03.natfuticket.service;
 import nhom03.natfuticket.service.impl.EmailServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailSendException;
@@ -23,6 +25,7 @@ import nhom03.natfuticket.config.SePayConfig;
 import nhom03.natfuticket.dto.ReceiptData;
 import nhom03.natfuticket.entity.Booking;
 import nhom03.natfuticket.entity.BookingDetail;
+import nhom03.natfuticket.entity.Payment;
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Show;
 import nhom03.natfuticket.entity.TicketType;
@@ -30,6 +33,7 @@ import nhom03.natfuticket.entity.Venue;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.BookingRepository;
 import nhom03.natfuticket.repository.PaymentRepository;
+import nhom03.natfuticket.repository.PaymentReceiptRepository;
 import nhom03.natfuticket.service.impl.PDFServiceImpl;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.io.ByteArrayOutputStream;
@@ -38,12 +42,22 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 class EmailServiceTests {
-    @Test
-    void confirmationUsesHtmlAndReadablePdfWithoutIssuingTicketsAgain() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+        "40000, 2000, 42000, 42.000 đ, SB-EMAIL-TEST",
+        "200000, 10000, 210000, 210.000 đ, SB-EMAIL-TEST",
+        "0, 0, 0, 0 đ, ",
+        "1200000, 60000, 1260000, 1.260.000 đ, SB-EMAIL-TEST",
+        "40000, 2000, 42000, 42.000 đ, "
+    })
+    void confirmationUsesHtmlAndReadablePdfWithoutIssuingTicketsAgain(
+            String subtotal, String fee, String total, String formattedTotal, String bankReference) throws Exception {
         BookingRepository bookings = mock(BookingRepository.class);
         PaymentRepository payments = mock(PaymentRepository.class);
+        PaymentReceiptRepository receipts = mock(PaymentReceiptRepository.class);
         JavaMailSender sender = mock(JavaMailSender.class);
         SePayConfig config = mock(SePayConfig.class);
         when(config.getFrontendUrl()).thenReturn("http://localhost:5173");
@@ -52,6 +66,7 @@ class EmailServiceTests {
                         sender,
                         bookings,
                         payments,
+                        receipts,
                         new PDFServiceImpl(),
                         config,
                         mock(ThreadPoolTaskExecutor.class));
@@ -62,9 +77,9 @@ class EmailServiceTests {
         b.setContactName("Người mua kiểm thử");
         b.setContactEmail("buyer@example.invalid");
         b.setContactPhone("0901234567");
-        b.setSubtotal(new BigDecimal("200000"));
-        b.setPlatformFeeAmount(new BigDecimal("10000"));
-        b.setTotalAmount(new BigDecimal("210000"));
+        b.setSubtotal(new BigDecimal(subtotal));
+        b.setPlatformFeeAmount(new BigDecimal(fee));
+        b.setTotalAmount(new BigDecimal(total));
         b.setBookingDate(Instant.parse("2026-11-19T10:00:00Z"));
         var event = new Event();
         event.setTitle("Sự kiện kiểm thử");
@@ -81,12 +96,20 @@ class EmailServiceTests {
         var line = new BookingDetail();
         line.setTicketType(type);
         line.setQuantity(2);
-        line.setUnitPrice(new BigDecimal("100000"));
-        line.setSubtotal(new BigDecimal("200000"));
+        line.setUnitPrice(b.getSubtotal().divide(BigDecimal.valueOf(2)));
+        line.setSubtotal(b.getSubtotal());
         b.getDetails().add(line);
         when(bookings.claimEmail(1L)).thenReturn(1);
         when(bookings.findForReceipt(1L)).thenReturn(Optional.of(b));
-        when(payments.findSuccessful(1L)).thenReturn(List.of());
+        var payment = new Payment();
+        payment.setPaymentId(4L);
+        payment.setTransactionCode("PAY-EMAIL-TEST");
+        payment.setPaymentTime(b.getBookingDate());
+        var olderPayment = new Payment();
+        olderPayment.setTransactionCode("PAY-OLDER");
+        olderPayment.setPaymentTime(b.getBookingDate().minusSeconds(60));
+        when(payments.findSuccessful(1L)).thenReturn(List.of(payment, olderPayment));
+        when(receipts.findBankReferenceByPaymentId(4L)).thenReturn(Optional.ofNullable(bankReference));
         var message = new MimeMessage(Session.getInstance(new Properties()));
         when(sender.createMimeMessage()).thenReturn(message);
         service.sendPaymentConfirmationAsync(1L);
@@ -101,12 +124,25 @@ class EmailServiceTests {
         assertTrue(html.contains("Người mua kiểm thử"));
         assertTrue(html.contains("Sự kiện kiểm thử"));
         assertTrue(html.contains("NATFU-EMAIL-TEST"));
+        assertTrue(Pattern.compile(
+                "(?s)Tổng thanh toán</td>\\s*<td[^>]*>\\s*"
+                        + Pattern.quote(formattedTotal) + "\\s*</td>")
+                .matcher(html).find(), "Email phải hiển thị tổng tiền đã lưu trên đơn.");
+        assertFalse(html.contains("PAY-EMAIL-TEST"));
+        assertFalse(html.contains("PAY-OLDER"));
+        if (bankReference == null) {
+            assertFalse(html.contains("Mã tham chiếu thanh toán"));
+        } else {
+            assertTrue(html.matches("(?s).*Mã tham chiếu thanh toán<br><span[^>]*>"
+                    + Pattern.quote(bankReference) + "</span>.*"));
+        }
         assertFalse(html.contains("{{"));
         assertEquals("Xac-nhan-NATFU-EMAIL-TEST.pdf", mixed.getBodyPart(1).getFileName());
         var receipt =
                 new ReceiptData(
                         1L,
                         b.getBookingCode(),
+                        bankReference,
                         b.getContactEmail(),
                         b.getContactName(),
                         b.getContactPhone(),
@@ -128,7 +164,7 @@ class EmailServiceTests {
         var reader = new PdfReader(pdf);
         String text = new PdfTextExtractor(reader).getTextFromPage(1);
         assertTrue(text.contains("Người mua kiểm thử"));
-        assertTrue(text.contains("210.000"));
+        assertTrue(text.contains(formattedTotal));
         reader.close();
         doThrow(new MailSendException("smtp-unavailable")).when(sender).send(message);
         assertDoesNotThrow(() -> service.sendPaymentConfirmationAsync(1L));
@@ -154,6 +190,7 @@ class EmailServiceTests {
                         mailSender,
                         bookings,
                         mock(PaymentRepository.class),
+                        mock(PaymentReceiptRepository.class),
                         mock(PDFService.class),
                         mock(SePayConfig.class),
                         executor);
@@ -174,6 +211,7 @@ class EmailServiceTests {
         emailService = new EmailServiceImpl(mailSender,
                         mock(BookingRepository.class),
                         mock(PaymentRepository.class),
+                        mock(PaymentReceiptRepository.class),
                         mock(PDFService.class),
                         mock(SePayConfig.class),
                         mock(ThreadPoolTaskExecutor.class));
