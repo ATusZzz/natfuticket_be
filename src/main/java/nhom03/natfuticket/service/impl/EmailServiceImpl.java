@@ -16,6 +16,7 @@ import nhom03.natfuticket.entity.Payment;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.BookingRepository;
 import nhom03.natfuticket.repository.PaymentRepository;
+import nhom03.natfuticket.repository.PaymentReceiptRepository;
 import nhom03.natfuticket.service.PDFService;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -32,7 +33,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +42,7 @@ public class EmailServiceImpl implements EmailService {
     private final JavaMailSender mailSender;
     private final BookingRepository bookings;
     private final PaymentRepository payments;
+    private final PaymentReceiptRepository paymentReceipts;
     private final PDFService pdfService;
     private final SePayConfig sePayConfig;
     private final ThreadPoolTaskExecutor mailExecutor;
@@ -118,15 +119,21 @@ public class EmailServiceImpl implements EmailService {
                                                 d.getUnitPrice(),
                                                 d.getSubtotal()))
                         .toList();
-        Instant paidAt =
+        // Lấy mã tham chiếu và thời gian từ cùng giao dịch thanh toán thành công.
+        Payment successfulPayment =
                 payments.findSuccessful(id).stream()
-                        .map(Payment::getPaymentTime)
-                        .filter(Objects::nonNull)
-                        .max(Comparator.naturalOrder())
-                        .orElse(b.getBookingDate());
+                        .max(Comparator.comparing(Payment::getPaymentTime,
+                                Comparator.nullsFirst(Comparator.naturalOrder())))
+                        .orElse(null);
+        Instant paidAt = successfulPayment != null && successfulPayment.getPaymentTime() != null
+                ? successfulPayment.getPaymentTime() : b.getBookingDate();
+        String bankReference = successfulPayment == null ? null
+                : paymentReceipts.findBankReferenceByPaymentId(successfulPayment.getPaymentId())
+                        .orElse(null);
         return new ReceiptData(
                 id,
                 b.getBookingCode(),
+                bankReference,
                 b.getContactEmail(),
                 b.getContactName(),
                 b.getContactPhone(),
@@ -167,6 +174,13 @@ public class EmailServiceImpl implements EmailService {
             html =
                     html.replace(
                             "{{" + entry.getKey() + "}}", HtmlUtils.htmlEscape(entry.getValue()));
+        String referenceRow = "";
+        if (r.bankReference() != null && !r.bankReference().isBlank()) {
+            referenceRow = "<p style='margin:22px 0 0;font-size:12px;line-height:20px;color:#68727C;'>"
+                    + "Mã tham chiếu thanh toán<br><span style='color:#414A52;overflow-wrap:anywhere;word-break:break-all;'>"
+                    + HtmlUtils.htmlEscape(r.bankReference()) + "</span></p>";
+        }
+        html = html.replace("{{paymentReferenceRow}}", referenceRow);
         StringBuilder rows = new StringBuilder();
         for (var item : r.items())
             rows.append("<tr><td style='padding:14px;border-bottom:1px solid #E2DED5'>")
