@@ -19,6 +19,14 @@ public class RefundReconciliationJob {
 
     @Scheduled(fixedDelayString = "${refund.reconcile-delay-ms:30000}")
     public void reconcilePendingRefunds() {
+        refunds.findWaitingIds().forEach(
+                refundId -> {
+                    try {
+                        refundService.retryRefund(refundId);
+                    } catch (Exception ex) {
+                        log.warn("Không thể thử lại hoàn tiền {}", refundId);
+                    }
+                });
         refunds.findPendingIds().forEach(
                 refundId -> {
                     try {

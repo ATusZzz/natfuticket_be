@@ -67,8 +67,19 @@ public class RefundServiceImpl implements RefundService {
                                             r.getIdempotencyKey()));
             applyGatewayResult(id, result);
         } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 429) {
+                String status = r.getAttemptCount() != null && r.getAttemptCount() >= 3
+                        ? "NEEDS_REVIEW"
+                        : "WAITING";
+                refunds.applyGatewayResult(
+                        id,
+                        status,
+                        null,
+                        "SePay đang giới hạn số request (HTTP 429). Hệ thống sẽ thử lại.");
+                return;
+            }
             boolean terminal =
-                    ex.getStatusCode().is4xxClientError() && ex.getStatusCode().value() != 429;
+                    ex.getStatusCode().is4xxClientError();
             refunds.applyGatewayResult(
                     id,
                     terminal ? "FAILED" : "NEEDS_REVIEW",
