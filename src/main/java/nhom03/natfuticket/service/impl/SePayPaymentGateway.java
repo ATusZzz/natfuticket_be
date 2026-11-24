@@ -39,9 +39,12 @@ import javax.crypto.spec.SecretKeySpec;
 @Service
 @RequiredArgsConstructor
 public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
+    private static final long MIN_API_REQUEST_INTERVAL_MS = 400L;
+
     private final RestClient sePayClient;
     private final SePayConfig config;
     private final ObjectMapper mapper;
+    private long nextApiRequestAtMillis;
 
     @Override
     public String provider() {
@@ -124,6 +127,7 @@ public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
 
     @Override
     public RefundResult refund(RefundCommand c) {
+        awaitApiSlot();
         JsonNode r =
                 sePayClient
                         .post()
@@ -139,6 +143,7 @@ public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
 
     @Override
     public RefundResult getRefund(String id) {
+        awaitApiSlot();
         JsonNode r =
                 sePayClient
                         .get()
@@ -154,6 +159,7 @@ public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
         if (reference == null || reference.isBlank())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Cần kiểm tra mã giao dịch ngân hàng.");
+        awaitApiSlot();
         JsonNode r =
                 sePayClient
                         .get()
@@ -190,6 +196,7 @@ public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
     }
 
     private SandboxTransferResult simulate(SandboxTransferRequest r, String type) {
+        awaitApiSlot();
         JsonNode result =
                 sePayClient
                         .post()
@@ -216,6 +223,7 @@ public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
 
     @Override
     public String findTransfer(SandboxTransferRequest request) {
+        awaitApiSlot();
         JsonNode result =
                 sePayClient
                         .get()
@@ -239,5 +247,19 @@ public class SePayPaymentGateway implements PaymentGateway, SandboxGateway {
             }
         }
         return id;
+    }
+
+    private synchronized void awaitApiSlot() {
+        long waitMillis = nextApiRequestAtMillis - System.currentTimeMillis();
+        if (waitMillis > 0) {
+            try {
+                Thread.sleep(waitMillis);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE, "Đã gián đoạn khi gọi SePay.");
+            }
+        }
+        nextApiRequestAtMillis = System.currentTimeMillis() + MIN_API_REQUEST_INTERVAL_MS;
     }
 }

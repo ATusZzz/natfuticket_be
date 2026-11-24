@@ -44,4 +44,12 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
                     "SELECT refund_id FROM refunds WHERE status='PENDING' ORDER BY refund_id LIMIT 100",
             nativeQuery = true)
     List<Long> findPendingIds();
+
+    @Query(
+            value =
+                    "SELECT refund_id FROM refunds WHERE status='WAITING' AND attempt_count<3"
+                            + " ORDER BY refund_id LIMIT 100",
+            nativeQuery = true)
+    List<Long> findWaitingIds();
+
 }
