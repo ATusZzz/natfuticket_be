@@ -20,6 +20,7 @@ public class EventRefundServiceImpl implements EventRefundService {
     private final PaymentReceiptRepository receipts;
     private final RefundService refunds;
     private final RefundDispatchService dispatcher;
+    private final CancellationEmailService cancellationEmails;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -30,12 +31,15 @@ public class EventRefundServiceImpl implements EventRefundService {
                         .distinct()
                         .toList();
 
+        refundIds.forEach(cancellationEmails::enqueue);
+
         if (!refundIds.isEmpty()) {
             TransactionSynchronizationManager.registerSynchronization(
                     new TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
                             refundIds.forEach(dispatcher::dispatch);
+                            refundIds.forEach(cancellationEmails::dispatch);
                         }
                     });
         }

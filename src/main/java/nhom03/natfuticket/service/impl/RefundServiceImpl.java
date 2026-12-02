@@ -12,6 +12,7 @@ import nhom03.natfuticket.service.PaymentGateway;
 import nhom03.natfuticket.service.PaymentGatewaySelector;
 import nhom03.natfuticket.service.RefundService;
 import nhom03.natfuticket.service.RefundCompletionService;
+import nhom03.natfuticket.service.SePaySandboxService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +29,7 @@ public class RefundServiceImpl implements RefundService {
     private final RefundRepository refunds;
     private final PaymentGatewaySelector gateways;
     private final RefundCompletionService completion;
+    private final SePaySandboxService sandbox;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -39,7 +42,9 @@ public class RefundServiceImpl implements RefundService {
                             Refund r = new Refund();
                             r.setPaymentReceipt(receipt);
                             r.setBusinessKey(key);
-                            r.setIdempotencyKey(key);
+                            // This key is sent to SePay, whose history survives database resets.
+                            // Persist one globally unique key and reuse it for every retry.
+                            r.setIdempotencyKey("refund-" + UUID.randomUUID());
                             r.setAmount(receipt.getAmount());
                             r.setReason(reason);
                             r.setStatus("WAITING");
@@ -101,6 +106,7 @@ public class RefundServiceImpl implements RefundService {
         Refund r = refunds.findWithReceipt(id).orElseThrow();
         if ("SUCCEEDED".equals(r.getStatus())) {
             completion.completeSuccessfulRefund(id);
+            completeSandboxTransfer(id);
             return;
         }
         if (r.getGatewayRefundId() == null) return;
@@ -126,6 +132,15 @@ public class RefundServiceImpl implements RefundService {
         refunds.applyGatewayResult(id, status, result.refundId(), null);
         if ("SUCCEEDED".equals(status)) {
             completion.completeSuccessfulRefund(id);
+            completeSandboxTransfer(id);
+        }
+    }
+
+    private void completeSandboxTransfer(long id) {
+        try {
+            sandbox.completeRefundTransfer(id);
+        } catch (Exception ex) {
+            log.error("Không thể hoàn tất chuyển tiền Sandbox cho refund {}; cần kiểm tra các bước chuyển.", id, ex);
         }
     }
 }
