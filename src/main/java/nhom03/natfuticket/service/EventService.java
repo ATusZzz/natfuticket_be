@@ -10,6 +10,7 @@ import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingDetailResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
 import nhom03.natfuticket.dto.request.ResetStaffPasswordRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
@@ -39,6 +40,7 @@ public interface EventService {
     EventRevenueResponse getEventRevenue(Long eventId, Long organizerUserId);
     EventStatisticsResponse getEventStatistics(Long eventId, Long organizerUserId, LocalDate from, LocalDate to);
     OrganizerBookingResponse getEventBookings(Long eventId, Long organizerUserId, String keyword, String status, Long ticketTypeId, int page, int size);
+    OrganizerBookingDetailResponse getEventBookingDetail(Long eventId, Long organizerUserId, Long bookingId);
     CreateStaffResponse createStaff(Long eventId, Long organizerUserId, CreateStaffRequest request);
     List<StaffAccountResponse> getEventStaff(Long eventId, Long organizerUserId);
     void deactivateStaff(Long eventId, Long accountId, Long organizerUserId);

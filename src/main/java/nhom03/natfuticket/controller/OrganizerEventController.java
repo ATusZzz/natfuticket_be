@@ -10,6 +10,7 @@ import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingDetailResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
 import nhom03.natfuticket.dto.request.ResetStaffPasswordRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
@@ -104,6 +105,11 @@ public class OrganizerEventController {
             @RequestParam(required = false) Long ticketTypeId, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size, Authentication authentication) {
         return ResponseEntity.ok(eventService.getEventBookings(eventId, currentUserId(authentication), keyword, status, ticketTypeId, page, size));
+    }
+    @GetMapping("/{eventId}/bookings/{bookingId}")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<OrganizerBookingDetailResponse> getEventBookingDetail(@PathVariable Long eventId, @PathVariable Long bookingId, Authentication authentication) {
+        return ResponseEntity.ok(eventService.getEventBookingDetail(eventId, currentUserId(authentication), bookingId));
     }
     @PostMapping("/{eventId}/staff")
     @PreAuthorize("hasRole('ORGANIZER')")
