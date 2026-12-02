@@ -14,7 +14,7 @@ public interface OrganizerStatisticsRepository extends Repository<Ticket, Long> 
     interface CheckInTotals { Long getValidTickets(); Long getCheckedInTickets(); }
 
     @Query(value = """
-            SELECT to_char(p.payment_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM') AS "day",
+            SELECT to_char(p.payment_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "day",
                    COALESCE(SUM(d.quantity), 0) AS "ticketsSold"
             FROM payments p JOIN bookings b ON b.booking_id = p.booking_id
             JOIN booking_details d ON d.booking_id = b.booking_id

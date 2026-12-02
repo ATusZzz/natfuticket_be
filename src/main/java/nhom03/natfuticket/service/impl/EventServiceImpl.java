@@ -14,6 +14,7 @@ import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
 import nhom03.natfuticket.dto.response.EventStatisticsResponse;
 import nhom03.natfuticket.dto.response.OrganizerBookingResponse;
+import nhom03.natfuticket.dto.response.OrganizerBookingDetailResponse;
 import nhom03.natfuticket.dto.request.CreateStaffRequest;
 import nhom03.natfuticket.dto.request.ResetStaffPasswordRequest;
 import nhom03.natfuticket.dto.response.CreateStaffResponse;
@@ -425,8 +426,23 @@ public class EventServiceImpl implements EventService {
         if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem đơn đặt vé của sự kiện này.");
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin phân trang không hợp lệ.");
         var result = organizerBookingRepository.search(eventId, keyword == null ? "" : keyword.trim(), status == null || status.isBlank() ? null : status, ticketTypeId, PageRequest.of(page, size));
-        var items = result.getContent().stream().map(row -> new OrganizerBookingResponse.Item(row.getBookingId(), row.getBookingCode(), row.getContactName(), row.getContactEmail(), row.getContactPhone(), row.getBookingDate(), row.getBookingStatus(), row.getTotalAmount(), row.getTicketQuantity() == null ? 0 : row.getTicketQuantity(), row.getTicketTypes())).toList();
+        var ids = result.getContent().stream().map(row -> row.getBookingId()).toList();
+        var linesByBooking = new HashMap<Long, List<OrganizerBookingResponse.TicketLine>>();
+        if (!ids.isEmpty()) organizerBookingRepository.findTicketLines(eventId, ids).forEach(line ->
+                linesByBooking.computeIfAbsent(line.getBookingId(), ignored -> new ArrayList<>()).add(
+                        new OrganizerBookingResponse.TicketLine(line.getTicketTypeId(), line.getName(), line.getQuantity(), line.getShowName())));
+        var items = result.getContent().stream().map(row -> new OrganizerBookingResponse.Item(row.getBookingId(), row.getBookingCode(), row.getContactName(), row.getContactEmail(), row.getContactPhone(), row.getBookingDate(), row.getBookingStatus(), row.getTotalAmount(), row.getTicketQuantity() == null ? 0 : row.getTicketQuantity(), row.getTicketTypes(), linesByBooking.getOrDefault(row.getBookingId(), List.of()))).toList();
         return new OrganizerBookingResponse(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
+    }
+    @Override
+    @Transactional(readOnly = true)
+    public OrganizerBookingDetailResponse getEventBookingDetail(Long eventId, Long organizerUserId, Long bookingId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
+        if (!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem đơn đặt vé của sự kiện này.");
+        if (!organizerBookingRepository.containsBooking(eventId, bookingId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn đặt vé của sự kiện này.");
+        var tickets = organizerBookingRepository.findIssuedTickets(eventId, bookingId).stream().map(t -> new OrganizerBookingDetailResponse.Ticket(t.getTicketCode(), t.getTicketTypeName(), t.getStatus(), t.getCheckInTime())).toList();
+        var refunds = organizerBookingRepository.findRefunds(bookingId).stream().map(r -> new OrganizerBookingDetailResponse.Refund(r.getRefundCode(), r.getStatus(), r.getAmount(), r.getReason(), r.getCompletedAt())).toList();
+        return new OrganizerBookingDetailResponse(organizerBookingRepository.findPaymentMethod(bookingId).orElse(null), tickets, refunds);
     }
     @Override
     @Transactional
