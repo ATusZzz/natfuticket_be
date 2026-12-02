@@ -341,7 +341,7 @@ class LoginDatabaseTests {
         @Bean
         DataSource dataSource() {
             return new DriverManagerDataSource(
-                    "jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev", "natfu_verify", "");
+                    "jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte", "natfu_verify", "");
         }
 
         @Bean

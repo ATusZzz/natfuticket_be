@@ -19,7 +19,7 @@ Request DTO tại `dto/request/Admin*Request`; response DTO tại `dto/response`
 
 ## Database và chạy ứng dụng
 
-Áp dụng **`database/migrations/V20261113_01__admin_system.sql` trước khi chạy BE mới** trên database đã có schema nền của dự án. Đây là script PostgreSQL chạy thủ công; không thêm Flyway hay đổi `ddl-auto=validate`.
+Khởi tạo database PostgreSQL trống bằng `database/natfu_ticket.sql`; file bao gồm schema, cấu hình quản trị và dữ liệu mẫu. Script từ chối chạy nếu schema `public` đã có bảng và không dùng để nâng cấp database đang có dữ liệu. Dự án không dùng Flyway và giữ `ddl-auto=validate`.
 
 Script chạy trong transaction, chỉ tạo ba bảng và index mới:
 
@@ -118,7 +118,7 @@ FE hiển thị định nghĩa mốc thời gian và xuất CSV UTF-8 của toà
 
 401 khi chưa đăng nhập/phiên cũ; 403 sai quyền hoặc CSRF; 400 validation/JSON/param; 404 không tìm thấy; 409 xung đột trạng thái/version/quy tắc; 413 file vượt giới hạn request; 415 sai định dạng; 503 bảo trì/cấu hình vận hành chưa sẵn sàng. Lỗi bất ngờ ở API mới trả thông báo 500 chung, không lộ SQL/stacktrace.
 
-`AdminApiTests` chỉ chạy khi `-Dnatfu.test.database=true`, luôn dùng PostgreSQL riêng ở `127.0.0.1:55439/natfu_ticket_dev` với user `natfu_verify`; phải nạp SQL nền rồi migration Admin vào DB thử nghiệm này. Test không dùng `.env` của nhóm, không gửi mail và phần lớn transaction rollback; hai bài kiểm tra đồng thời có dọn dữ liệu fixture đã commit.
+`AdminApiTests` chỉ chạy khi `-Dnatfu.test.database=true`, luôn dùng PostgreSQL riêng ở `127.0.0.1:55439/natfu_ticket_dev_nwte` với user `natfu_verify`; cần nạp `database/natfu_ticket.sql` vào DB thử nghiệm trống. Test không dùng `.env` của nhóm, không gửi mail và phần lớn transaction rollback; hai bài kiểm tra đồng thời có dọn dữ liệu fixture đã commit.
 
 Trên PowerShell, đặt đối số Maven có dấu chấm trong dấu nháy:
 

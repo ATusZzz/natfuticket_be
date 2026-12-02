@@ -112,7 +112,7 @@ SePay gửi kết quả tới BE, không gửi tới trình duyệt. FE đọc t
 | Refund mới | Lưu yêu cầu, khóa chống lặp, kết quả và số lần hoàn |
 | SandboxTransfer mới | Theo dõi riêng bước trừ/cộng của hai tài khoản demo |
 
-Migration: [V20261119_01__payments_and_tickets.sql](database/migrations/V20261119_01__payments_and_tickets.sql).
+Schema khởi tạo: [natfu_ticket.sql](database/natfu_ticket.sql) (chỉ dành cho database trống).
 Đã áp dụng bổ sung trên DB đang cấu hình, không xóa dữ liệu cũ. Script seed hiện có được bổ sung cùng schema. Không cần chạy lại toàn bộ seed để dùng chức năng.
 
 ## API dành cho CUSTOMER
@@ -233,7 +233,7 @@ Các file nằm trong package hiện có; DTO không chứa luồng xử lý. Re
 
 ### BE: file hiện có được sửa
 
-- [database/natfuticket_test.sql](database/natfuticket_test.sql).
+- [database/natfu_ticket.sql](database/natfu_ticket.sql).
 - [pom.xml](pom.xml).
 - [src/main/java/nhom03/natfuticket/dto/response/BookingResponse.java](src/main/java/nhom03/natfuticket/dto/response/BookingResponse.java).
 - [src/main/java/nhom03/natfuticket/entity/Booking.java](src/main/java/nhom03/natfuticket/entity/Booking.java).

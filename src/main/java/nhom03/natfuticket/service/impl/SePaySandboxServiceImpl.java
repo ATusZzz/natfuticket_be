@@ -11,6 +11,7 @@ import nhom03.natfuticket.entity.SandboxTransfer;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.BookingRepository;
 import nhom03.natfuticket.repository.SandboxTransferRepository;
+import nhom03.natfuticket.repository.RefundRepository;
 import nhom03.natfuticket.service.SandboxGateway;
 import nhom03.natfuticket.service.SePaySandboxService;
 
@@ -28,6 +29,19 @@ public class SePaySandboxServiceImpl implements SePaySandboxService {
     private final SandboxTransferRepository transfers;
     private final SandboxGateway gateway;
     private final SePayConfig config;
+    private final RefundRepository refunds;
+
+    @Override
+    public void completeRefundTransfer(long refundId) {
+        var refund = refunds.findWithReceipt(refundId).orElseThrow();
+        if (!"SUCCEEDED".equals(refund.getStatus())) return;
+        var booking = refund.getPaymentReceipt().getBooking();
+        long id = transfers.prepareTransfer(booking.getBookingId(), refundId,
+                "REFUND-" + refundId, config.getBankAccountId(), config.getBuyerBankAccountId(),
+                refund.getAmount());
+        debitIfNeeded(id);
+        creditIfNeeded(id);
+    }
 
     @Override
     public SandboxPaymentResponse pay(long accountId, String code) {
@@ -79,11 +93,11 @@ public class SePaySandboxServiceImpl implements SePaySandboxService {
         String state = debit ? transfer.getDebitStatus() : transfer.getCreditStatus();
         if ("SUCCESS".equals(state)) return;
         String marker = transfer.getOperationKey() + " " + (debit ? "OUT" : "IN");
-        String content =
-                (transfer.getRefund() == null && !debit
-                                ? transfer.getBooking().getPaymentCode() + " "
-                                : "")
-                        + marker;
+        boolean refundCredit = transfer.getRefund() != null && !debit;
+        String content = refundCredit
+                ? "REFUND -" + transfer.getBooking().getBookingCode()
+                : (transfer.getRefund() == null && !debit
+                        ? transfer.getBooking().getPaymentCode() + " " : "") + marker;
         SandboxTransferRequest request =
                 new SandboxTransferRequest(
                         debit
@@ -94,6 +108,11 @@ public class SePaySandboxServiceImpl implements SePaySandboxService {
                         content);
         // Timeout không được gửi lại mù: tra cứu bằng nội dung riêng của bước.
         if ("UNKNOWN".equals(state)) {
+            // Multiple refunds for the same booking can have identical displayed content.
+            // Do not match an ambiguous credit to another refund or resend it blindly.
+            if (refundCredit)
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Giao dịch hoàn tiền đang cần kiểm tra. Vui lòng liên hệ hỗ trợ.");
             String existing = gateway.findTransfer(request);
             if (existing != null) {
                 transfers.saveStepResult(id, debit, "SUCCESS", existing, null);

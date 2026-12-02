@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Thông báo hủy sự kiện và hoàn tiền | NATFU Ticket</title>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer { padding: 16px 8px !important; }
+      .content { padding: 26px 20px !important; }
+      .title { font-size: 26px !important; line-height: 34px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#F6F4EF;color:#20252B;font-family:Arial,'Segoe UI',sans-serif;-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">Thông tin về sự kiện bị hủy và khoản hoàn tiền cho đơn đặt vé của bạn.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F6F4EF;">
+    <tr><td class="outer" align="center" style="padding:36px 16px;">
+      <!--[if mso]><table role="presentation" width="640"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#fff;border:1px solid #E2DED5;border-radius:20px;border-collapse:separate;overflow:hidden;">
+        <tr><td style="height:5px;background:#C94932;font-size:0;line-height:0;">&nbsp;</td></tr>
+        <tr><td class="content" style="padding:32px 36px 30px;">
+          <p style="margin:0 0 20px;text-align:center;font-size:26px;line-height:32px;font-weight:800;letter-spacing:-0.5px;color:#C94932;">NATFU Ticket</p>
+          <p style="margin:0 0 28px;text-align:center;"><span style="display:inline-block;padding:10px 18px;border:1px solid #C94932;border-radius:20px;background:#C94932;color:#FFFFFF;font-size:13px;line-height:18px;font-weight:800;">THÔNG BÁO HỦY SỰ KIỆN</span></p>
+          <p style="margin:0 0 14px;font-size:15px;line-height:25px;color:#414A52;">Thân gửi <strong>{{contactName}}</strong>,</p>
+          <p style="margin:0 0 14px;font-size:15px;line-height:25px;color:#414A52;">Chúng tôi rất tiếc phải thông báo rằng sự kiện <strong>{{eventTitle}}</strong> đã bị hủy. Vì vậy, vé bạn đã thanh toán cho sự kiện này sẽ không còn hiệu lực.</p>
+          <p style="margin:0;font-size:15px;line-height:25px;color:#414A52;">Chúng tôi hiểu rằng thông tin này có thể ảnh hưởng đến kế hoạch và sự mong đợi của bạn. NATFU Ticket thành thật xin lỗi vì sự bất tiện này.</p>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;background:#F6F4EF;border-radius:12px;">
+            <tr><td style="padding:20px;">
+              <p style="margin:0 0 8px;color:#68727C;font-size:11px;line-height:16px;font-weight:700;letter-spacing:1px;">THÔNG TIN ĐƠN ĐẶT VÉ</p>
+              <h2 style="margin:0 0 14px;color:#20252B;font-size:20px;line-height:28px;">{{eventTitle}}</h2>
+              <p style="margin:0 0 8px;color:#414A52;font-size:14px;line-height:22px;"><strong>Loại vé:</strong> {{ticketTypes}}</p>
+              <p style="margin:0;color:#414A52;font-size:14px;line-height:22px;"><strong>Mã đơn:</strong> {{bookingCode}}</p>
+            </td></tr>
+          </table>
+
+          <p style="margin:28px 0 16px;font-size:15px;line-height:25px;color:#414A52;">Khoản tiền hoàn sẽ được gửi về tài khoản đã dùng để thanh toán vé của bạn. Thời gian nhận tiền có thể phụ thuộc vào đơn vị thanh toán và ngân hàng.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAE8E1;border-radius:10px;">
+            <tr><td style="padding:16px;color:#A93624;font-size:14px;line-height:22px;font-weight:700;">Số tiền hoàn</td><td align="right" style="padding:16px;color:#A93624;font-size:20px;line-height:28px;font-weight:700;">{{refundAmount}}</td></tr>
+          </table>
+          <p style="margin:24px 0 0;font-size:15px;line-height:25px;color:#414A52;">Thay mặt ban tổ chức, NATFU Ticket xin gửi đến bạn lời xin lỗi chân thành. Cảm ơn bạn đã thấu hiểu và hy vọng sẽ được đồng hành cùng bạn trong những sự kiện sắp tới.</p>
+          <p style="margin:22px 0 0;font-size:15px;line-height:25px;color:#414A52;">Trân trọng,<br><strong style="color:#20252B;">NATFU Ticket</strong></p>
+        </td></tr>
+        <tr><td style="padding:20px 24px;background:#FCFBF9;border-top:1px solid #E2DED5;text-align:center;">
+          <p style="margin:0 0 6px;color:#C94932;font-size:15px;line-height:22px;font-weight:700;">NATFU Ticket</p>
+          <p style="margin:0;color:#68727C;font-size:11px;line-height:18px;">Email thông báo tự động liên quan đến đơn đặt vé của bạn.</p>
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>

@@ -35,7 +35,7 @@ import javax.imageio.ImageIO;
 @EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
 @SpringBootTest(
         properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev",
+            "spring.datasource.url=jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte",
             "spring.datasource.username=natfu_verify",
             "spring.datasource.password=",
             "spring.mail.username=test@example.invalid",
