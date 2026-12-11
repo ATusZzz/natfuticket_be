@@ -42,6 +42,9 @@ public class TicketType {
     @Column(name = "description", nullable = true, columnDefinition = "text")
     private String description;
 
+    @Column(name = "color_code", length = 7)
+    private String colorCode;
+
     @Column(name = "price", nullable = false, precision = 19, scale = 2)
     private BigDecimal price;
 

@@ -59,6 +59,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -98,6 +99,7 @@ public class EventServiceImpl implements EventService {
     private final PasswordEncoder passwordEncoder;
     private final StaffAssignmentRepository staffAssignmentRepository;
     private final EventRefundService eventRefunds;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional
@@ -141,9 +143,9 @@ public class EventServiceImpl implements EventService {
         }
         saveImage(event, request.thumbnailUrl(), ImageTypeEnum.POSTER);
         saveImage(event, request.logoUrl(), ImageTypeEnum.LOGO);
-        saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
+        Image seatingMap = saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
 
-        saveShowsAndTickets(event, venue, shows);
+        saveShowsAndTickets(event, venue, shows, seatingMap);
 
         log.info("Tạo sự kiện eventId={} status={} organizerUserId={}",
                 event.getEventId(), event.getStatus(), organizerUserId);
@@ -191,6 +193,7 @@ public class EventServiceImpl implements EventService {
             eventRepository.saveAndFlush(current);
         }
         List<Long> venueIds = showRepository.findVenueIdsByEventId(eventId);
+        ticketTypeRepository.deleteZonesByEventId(eventId);
         ticketTypeRepository.deleteAllByEventId(eventId);
         showRepository.deleteAllByEventId(eventId);
         imageRepository.deleteAllByEventId(eventId);
@@ -218,8 +221,8 @@ public class EventServiceImpl implements EventService {
 
         saveImage(event, request.thumbnailUrl(), ImageTypeEnum.POSTER);
         saveImage(event, request.logoUrl(), ImageTypeEnum.LOGO);
-        saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
-        saveShowsAndTickets(event, venue, shows);
+        Image seatingMap = saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
+        saveShowsAndTickets(event, venue, shows, seatingMap);
 
         log.info("Cập nhật sự kiện eventId={} status={} organizerUserId={}",
                 event.getEventId(), event.getStatus(), organizerUserId);
@@ -556,7 +559,7 @@ public class EventServiceImpl implements EventService {
         );
     }
 
-    private void saveShowsAndTickets(Event event, Venue venue, List<ShowRequest> shows) {
+    private void saveShowsAndTickets(Event event, Venue venue, List<ShowRequest> shows, Image seatingMap) {
         for (ShowRequest showReq : shows) {
             Show show = new Show();
             show.setEvent(event);
@@ -572,13 +575,22 @@ public class EventServiceImpl implements EventService {
                 tt.setShow(show);
                 tt.setName(ttReq.name().trim());
                 tt.setDescription(blankToNull(ttReq.description()));
+                tt.setColorCode(ttReq.colorCode());
                 tt.setPrice(ttReq.price());
                 tt.setTotalQuantity(ttReq.totalQuantity());
                 tt.setSoldQuantity(0);
                 tt.setMaxPerOrder(ttReq.maxPerOrder());
                 tt.setSaleStartAt(ttReq.saleStartAt());
                 tt.setSaleEndAt(ttReq.saleEndAt());
-                ticketTypeRepository.save(tt);
+                tt = ticketTypeRepository.save(tt);
+                if (ttReq.zones() != null && !ttReq.zones().isEmpty()) {
+                    if (seatingMap == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần có ảnh sơ đồ để lưu vùng chọn.");
+                    int position = 0;
+                    for (var zone : ttReq.zones()) {
+                        String shape = objectMapper.writeValueAsString(Map.of("type", "polygon", "points", zone.points()));
+                        ticketTypeRepository.insertZone(event.getEventId(), seatingMap.getImageId(), tt.getTicketTypeId(), shape, position++);
+                    }
+                }
             }
         }
     }

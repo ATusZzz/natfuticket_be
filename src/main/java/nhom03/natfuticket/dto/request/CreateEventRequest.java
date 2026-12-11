@@ -88,6 +88,27 @@ public record CreateEventRequest(
             Instant saleStartAt,
 
             @NotNull(message = "Thời gian đóng bán không được để trống.")
-            Instant saleEndAt
+            Instant saleEndAt,
+
+            @Pattern(regexp = "#[0-9a-fA-F]{6}") String colorCode,
+            @Size(max = 100) List<@NotNull @Valid ZoneRequest> zones
     ) {}
+
+    public record ZoneRequest(@Size(min = 3, max = 100) @NotNull List<@NotNull @Valid Point> points) {
+        @AssertTrue(message = "Vùng chọn không hợp lệ.")
+        public boolean isValidShape() {
+            if (points == null || points.size() < 3) return false;
+            double area = 0;
+            for (int i = 0; i < points.size(); i++) {
+                Point a = points.get(i), b = points.get((i + 1) % points.size());
+                if (a == null || b == null || a.x() == null || a.y() == null || b.x() == null || b.y() == null
+                        || !Double.isFinite(a.x()) || !Double.isFinite(a.y())) return false;
+                area += a.x() * b.y() - b.x() * a.y();
+            }
+            return Math.abs(area) > 0.0001;
+        }
+    }
+
+    public record Point(@NotNull @DecimalMin("0") @DecimalMax("100") Double x,
+                        @NotNull @DecimalMin("0") @DecimalMax("100") Double y) {}
 }
