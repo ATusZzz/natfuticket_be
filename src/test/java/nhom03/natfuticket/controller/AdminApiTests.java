@@ -560,6 +560,10 @@ class AdminApiTests {
         payment(paid, "SUCCESS", 700, "2099-01-02T17:00:00Z");
         Integer ticketType =
                 jdbc.queryForObject("SELECT min(ticket_type_id) FROM ticket_types", Integer.class);
+        // Hai loại vé khác nhau vẫn kiểm tra được việc JOIN không nhân đôi doanh thu.
+        Integer secondTicketType = jdbc.queryForObject(
+                "SELECT min(ticket_type_id) FROM ticket_types WHERE ticket_type_id <> ?",
+                Integer.class, ticketType);
         jdbc.update(
                 "INSERT INTO"
                         + " booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal)"
@@ -567,7 +571,7 @@ class AdminApiTests {
                 paid,
                 ticketType,
                 paid,
-                ticketType);
+                secondTicketType);
         mvc.perform(
                         admin(get("/api/admin/revenue"))
                                 .param("from", "2099-01-02")
