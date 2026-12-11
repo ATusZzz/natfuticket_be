@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @WithMockUser(roles="CUSTOMER")
 class BookingDatabaseTests {
+    private final Map<String,String> fixtureSnapshots = new LinkedHashMap<>();
     @Autowired BookingService service;
     @Autowired BookingExpirationService expiration;
     @Autowired BookingExpirationJob job;
@@ -71,6 +72,10 @@ class BookingDatabaseTests {
     @Autowired tools.jackson.databind.ObjectMapper mapper;
 
     @BeforeEach void setup() {
+        for (String table : List.of("events", "shows", "ticket_types", "system_settings")) {
+            String key = switch (table) { case "events" -> "event_id"; case "shows" -> "show_id"; case "ticket_types" -> "ticket_type_id"; default -> "settings_id"; };
+            fixtureSnapshots.put(table, database.queryForObject("SELECT row_to_json(t)::text FROM " + table + " t WHERE " + key + "=1", String.class));
+        }
         database.update("DELETE FROM booking_details WHERE booking_id IN (SELECT booking_id FROM bookings WHERE user_id>=2000)");
         database.update("DELETE FROM bookings WHERE user_id>=2000");
         for(int i=2000;i<2120;i++) {
@@ -81,6 +86,20 @@ class BookingDatabaseTests {
         database.update("UPDATE shows SET status='SCHEDULED',start_time=clock_timestamp()+INTERVAL '1 day',end_time=clock_timestamp()+INTERVAL '1 day 2 hours' WHERE show_id=1");
         database.update("UPDATE ticket_types SET total_quantity=100,sold_quantity=0,reserved_quantity=0,max_per_order=8,price=100000,sale_start_at=clock_timestamp()-INTERVAL '1 hour',sale_end_at=clock_timestamp()+INTERVAL '1 hour' WHERE ticket_type_id=1");
         database.update("UPDATE system_settings SET platform_fee_percent=5,ticket_hold_minutes=15,max_tickets_per_order=10 WHERE settings_id=1");
+    }
+
+    @AfterEach void restoreFixture() {
+        database.update("DELETE FROM booking_details WHERE booking_id IN (SELECT booking_id FROM bookings WHERE user_id>=2000 AND user_id<2120)");
+        database.update("DELETE FROM bookings WHERE user_id>=2000 AND user_id<2120");
+        restore("events", "event_id", "status,start_date,end_date");
+        restore("shows", "show_id", "status,start_time,end_time");
+        restore("ticket_types", "ticket_type_id", "total_quantity,sold_quantity,reserved_quantity,max_per_order,price,sale_start_at,sale_end_at");
+        restore("system_settings", "settings_id", "platform_fee_percent,ticket_hold_minutes,max_tickets_per_order");
+    }
+
+    private void restore(String table, String key, String columns) {
+        String values = Arrays.stream(columns.split(",")).map(column -> "r."+column).collect(java.util.stream.Collectors.joining(","));
+        database.update("UPDATE " + table + " t SET ("+columns+")=(SELECT "+values+" FROM json_populate_record(NULL::"+table+",CAST(? AS json)) r) WHERE t."+key+"=1", fixtureSnapshots.get(table));
     }
 
     private CreateBookingRequest request(int quantity) {
@@ -107,6 +126,7 @@ class BookingDatabaseTests {
     }
 
     @Test void createsSnapshotAndIdempotentRetry() {
+        // Kiểm tra: lưu giá tại thời điểm đặt và trả cùng đơn khi gửi lại.
         String key=key(); var first=service.create(2000,key,request(2));
         assertEquals("PENDING",first.status()); assertEquals(2,held());
         assertEquals(0,first.platformFeeAmount().compareTo(BigDecimal.valueOf(10000)));
@@ -117,22 +137,26 @@ class BookingDatabaseTests {
     }
 
     @Test void concurrentSameKeyMakesOneOrder() throws Exception {
+        // Kiểm tra: gửi đồng thời cùng key chỉ tạo một đơn.
         String key=key(); var results=concurrently(8,n->service.create(2000,key,request(1)));
         assertTrue(results.stream().allMatch(BookingResponse.class::isInstance),results.toString());
         assertEquals(1,results.stream().map(r->((BookingResponse)r).bookingCode()).distinct().count()); assertEquals(1,held());
     }
     @Test void differentKeysStillAllowOnlyOnePendingPerBuyer() throws Exception {
+        // Kiểm tra: mỗi người mua chỉ có một đơn chưa thanh toán.
         var results=concurrently(8,n->service.create(2000,key(),request(1)));
         assertEquals(1,results.stream().filter(BookingResponse.class::isInstance).count()); assertEquals(1,held());
         assertEquals(7,results.stream().filter(r->r instanceof ResponseStatusException ex && ex.getStatusCode().value()==409).count());
     }
     @Test void competingBuyersCannotOversell() throws Exception {
+        // Kiểm tra: không bán vượt tồn kho khi nhiều người cùng đặt.
         database.update("UPDATE ticket_types SET max_per_order=5,total_quantity=5 WHERE ticket_type_id=1");
         var results=concurrently(12,n->service.create(2000+n,key(),request(1)));
         assertEquals(5,results.stream().filter(BookingResponse.class::isInstance).count(),results.toString()); assertEquals(5,held());
         assertEquals(7,results.stream().filter(r->r instanceof ResponseStatusException ex && ex.getStatusCode().value()==409).count());
     }
     @Test void cancellationAndExpirationDoNotReleaseTwice() throws Exception {
+        // Kiểm tra: hủy và hết hạn không giải phóng vé hai lần.
         var order=service.create(2000,key(),request(3));
         database.update("UPDATE bookings SET booking_date=clock_timestamp()-INTERVAL '2 hours',expires_at=clock_timestamp()-INTERVAL '1 hour' WHERE booking_code=?",order.bookingCode());
         var results=concurrently(6,n->{ if(n%2==0) return service.cancel(2000,order.bookingCode()); expiration.expire(2000,order.bookingCode()); return "expired"; });
@@ -140,16 +164,19 @@ class BookingDatabaseTests {
         assertEquals("HOLD_EXPIRED",service.get(2000,order.bookingCode()).cancelReason());
     }
     @Test void anExpiredPendingDoesNotPreventNewOrder() {
+        // Kiểm tra: cho phép đặt lại khi đơn chờ đã hết hạn.
         var first=service.create(2000,key(),request(2));
         database.update("UPDATE bookings SET booking_date=clock_timestamp()-INTERVAL '2 hours',expires_at=clock_timestamp()-INTERVAL '1 hour' WHERE booking_code=?",first.bookingCode());
         var second=service.create(2000,key(),request(1)); assertNotEquals(first.bookingCode(),second.bookingCode()); assertEquals(1,held());
     }
     @Test void expiryIsCappedBySaleEndAndNoExtraFiveSeconds() {
+        // Kiểm tra: giới hạn thời gian giữ theo giờ đóng bán và không cộng thời gian đệm.
         database.update("UPDATE ticket_types SET sale_end_at=clock_timestamp()+INTERVAL '3 minutes' WHERE ticket_type_id=1");
         var order=service.create(2000,key(),request(1));
         assertEquals(database.queryForObject("SELECT sale_end_at FROM ticket_types WHERE ticket_type_id=1",java.sql.Timestamp.class).toInstant(),order.expiresAt());
     }
     @Test void ownershipAndStatusFiltersAreEnforced() {
+        // Kiểm tra: chỉ đọc đơn của người mua và lọc đúng trạng thái.
         var order=service.create(2000,key(),request(1));
         assertEquals(404,assertThrows(ResponseStatusException.class,()->service.get(2001,order.bookingCode())).getStatusCode().value());
         assertEquals(404,assertThrows(ResponseStatusException.class,()->service.cancel(2001,order.bookingCode())).getStatusCode().value());
@@ -158,6 +185,7 @@ class BookingDatabaseTests {
         assertEquals(0,service.list(2000,"PENDING",0,10).total()); assertEquals(1,service.list(2000,"CANCELLED",0,10).total());
     }
     @Test void closedSalesPriceChangesAndLimitsDoNotHoldStock() {
+        // Kiểm tra: không giữ vé khi đóng bán, giá thay đổi hoặc vượt giới hạn.
         assertEquals(400,assertThrows(ResponseStatusException.class,()->service.create(2000,key(),request(11))).getStatusCode().value());
         database.update("UPDATE ticket_types SET price=200000 WHERE ticket_type_id=1");
         assertEquals(409,assertThrows(ResponseStatusException.class,()->service.create(2000,key(),request(1))).getStatusCode().value());
@@ -165,15 +193,17 @@ class BookingDatabaseTests {
         assertEquals(409,assertThrows(ResponseStatusException.class,()->service.create(2000,key(),request(1))).getStatusCode().value()); assertEquals(0,held());
     }
     @Test void databaseFailureRollsBackOrderAndInventory() {
+        // Kiểm tra: rollback đơn và tồn kho khi DB lỗi.
         assertThrows(RuntimeException.class,()->new TransactionTemplate(transactionManager).execute(status->{
             service.create(2000,key(),request(2)); database.execute("SELECT 1/0"); return null;
         }));
         assertEquals(0,held()); assertEquals(0,service.list(2000,null,0,10).total());
     }
     @Test void jobProcessesAtMost100OrdersIncludingLockedAccounts() {
+        // Kiểm tra: mỗi lượt job xử lý tối đa 100 đơn hết hạn.
         database.update("UPDATE ticket_types SET total_quantity=200,reserved_quantity=101 WHERE ticket_type_id=1");
         for(int i=2000;i<2101;i++) {
-            Long id=database.queryForObject("INSERT INTO bookings(user_id,booking_code,contact_name,contact_email,contact_phone,booking_date,expires_at,status,subtotal,total_amount) VALUES (?,?,'Test','contact@example.invalid','0901234567',clock_timestamp()-INTERVAL '2 hours',clock_timestamp()-INTERVAL '1 hour','PENDING',100000,100000) RETURNING booking_id",Long.class,i,"BATCH-"+i);
+            Long id=database.queryForObject("INSERT INTO bookings(user_id,booking_code,contact_name,contact_email,contact_phone,booking_date,expires_at,status,subtotal,total_amount) VALUES (?,?,'Test','contact@example.invalid','0901234567',clock_timestamp()-INTERVAL '2 years',clock_timestamp()-INTERVAL '1 year','PENDING',100000,100000) RETURNING booking_id",Long.class,i,"BATCH-"+i);
             database.update("INSERT INTO booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal) VALUES (?,1,1,100000,100000)",id);
         }
         database.update("UPDATE accounts SET is_active=false WHERE account_id=2000");
@@ -192,6 +222,7 @@ class BookingDatabaseTests {
     }
 
     @Test void bookingApisRejectRolesOtherThanCustomer() throws Exception {
+        // Kiểm tra: chỉ CUSTOMER được gọi API đặt vé.
         for (String role : List.of("ADMIN", "ORGANIZER", "STAFF")) {
             for (var request : bookingApiRequests()) {
                 mvc.perform(request.with(user("security-test").roles(role)))
@@ -202,6 +233,7 @@ class BookingDatabaseTests {
     }
 
     @Test void bookingApisRequireAuthentication() throws Exception {
+        // Kiểm tra: bắt buộc đăng nhập để truy cập đơn đặt vé.
         for (var request : bookingApiRequests()) {
             mvc.perform(request.with(anonymous())).andExpect(status().isUnauthorized());
         }
@@ -209,6 +241,7 @@ class BookingDatabaseTests {
     }
 
     @Test void apiValidatesBodyKeyAndCsrfAndListsOnlyOwner() throws Exception {
+        // Kiểm tra: kiểm tra dữ liệu, key, CSRF và quyền sở hữu đơn.
         var actor=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(
                 new nhom03.natfuticket.security.CustomerUserDetails(accounts.findById(2000L).orElseThrow()));
         String json=mapper.writeValueAsString(request(1));
@@ -240,12 +273,14 @@ class BookingDatabaseTests {
     }
 
     @Test void confirmedOrderCannotBeCancelled() {
+        // Kiểm tra: không hủy được đơn đã xác nhận.
         var order=service.create(2000,key(),request(1));
         database.update("UPDATE bookings SET status='CONFIRMED' WHERE booking_code=?",order.bookingCode());
         assertEquals(409,assertThrows(ResponseStatusException.class,()->service.cancel(2000,order.bookingCode())).getStatusCode().value());
     }
 
     @Test void failureInOneTicketTypeDoesNotReserveOthers() {
+        // Kiểm tra: không giữ một phần đơn khi loại vé khác bị lỗi.
         database.update("UPDATE ticket_types SET sold_quantity=total_quantity WHERE ticket_type_id=2");
         var request=new CreateBookingRequest(1L,"Test","contact@example.invalid","0901234567",
                 List.of(new CreateBookingRequest.Item(1L,1),new CreateBookingRequest.Item(2L,1)),BigDecimal.ZERO);
@@ -253,6 +288,7 @@ class BookingDatabaseTests {
         assertEquals(0,service.list(2000,null,0,10).total());
     }
     @Test void organizerInventoryAndSalesStatusFollowReservations() {
+        // Kiểm tra: phản ánh đúng số vé đang giữ khi đặt và hủy đơn.
         var order=service.create(2000,key(),request(2));
         var inventory=events.getTicketQuantities(1L,2L).shows().stream().flatMap(show->show.ticketTypes().stream())
                 .filter(ticket->ticket.ticketTypeId()==1L).findFirst().orElseThrow();

@@ -55,6 +55,7 @@ class EmailServiceTests {
     })
     void confirmationUsesHtmlAndReadablePdfWithoutIssuingTicketsAgain(
             String subtotal, String fee, String total, String formattedTotal, String bankReference) throws Exception {
+                // Kiểm tra: gửi HTML và PDF đúng thông tin mà không phát hành lại vé.
         BookingRepository bookings = mock(BookingRepository.class);
         PaymentRepository payments = mock(PaymentRepository.class);
         PaymentReceiptRepository receipts = mock(PaymentReceiptRepository.class);
@@ -178,6 +179,7 @@ class EmailServiceTests {
 
     @Test
     void resendCooldownRejectsRepeatedRequestsBeforeSchedulingEmail() {
+        // Kiểm tra: chặn gửi lại email trong thời gian chờ.
         BookingRepository bookings = mock(BookingRepository.class);
         ThreadPoolTaskExecutor executor = mock(ThreadPoolTaskExecutor.class);
         Booking booking = new Booking();
@@ -220,6 +222,7 @@ class EmailServiceTests {
 
     @Test
     void sendsOtpToRequestedRecipientUsingConfiguredSender() {
+        // Kiểm tra: gửi OTP đúng người nhận và người gửi cấu hình.
         emailService.sendVerificationOtp("customer@natfu.test", "012345");
 
         ArgumentCaptor<SimpleMailMessage> captor =
@@ -237,6 +240,7 @@ class EmailServiceTests {
 
     @Test
     void smtpFailureReturnsSafe503MessageAndPreservesCause() {
+        // Kiểm tra: trả lỗi gửi mail an toàn và giữ nguyên nguyên nhân.
         MailSendException failure = new MailSendException("private-smtp-details");
         doThrow(failure).when(mailSender).send(any(SimpleMailMessage.class));
 
@@ -252,6 +256,7 @@ class EmailServiceTests {
 
     @Test
     void sendsPasswordResetOtpOnlyToRequestedEmailUsingConfiguredSender() {
+        // Kiểm tra: gửi OTP đặt lại mật khẩu đúng người nhận.
         emailService.sendPasswordResetOtp("customer@natfu.test", "654321");
         ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(captor.capture());
@@ -265,6 +270,7 @@ class EmailServiceTests {
 
     @Test
     void resetMailFailureReturns503WithoutExposingSmtpDetailsOrPassword() {
+        // Kiểm tra: không lộ thông tin SMTP hoặc mật khẩu khi gửi mail lỗi.
         doThrow(new MailSendException("private-smtp-details 654321"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
         ResponseStatusException result = assertThrows(ResponseStatusException.class,

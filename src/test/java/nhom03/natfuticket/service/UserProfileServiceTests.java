@@ -66,6 +66,7 @@ class UserProfileServiceTests {
 
     @Test
     void updatesInformationAndNormalizesVietnamesePhoneWithoutTouchingAvatar() {
+        // Kiểm tra: cập nhật hồ sơ và chuẩn hóa điện thoại mà không đổi avatar.
         var response = service.updateProfile(10L, request(" +84 912-345-678 ", LocalDate.of(2000, 1, 1), false), null);
         assertEquals("Tên mới", response.fullName());
         assertEquals("0912345678", response.phone());
@@ -76,6 +77,7 @@ class UserProfileServiceTests {
 
     @Test
     void clearsOptionalFieldsAndReturnsDefaultAvatarAsNull() {
+        // Kiểm tra: xóa trường tùy chọn và trả avatar mặc định rỗng.
         user.setAvatar(null);
         var response = service.updateProfile(10L, request(" ", null, false), null);
         assertNull(response.phone());
@@ -85,6 +87,7 @@ class UserProfileServiceTests {
 
     @Test
     void replacementWinsOverRemoveAndDeletesOldFileOnlyAfterCommit() {
+        // Kiểm tra: ưu tiên ảnh thay thế và xóa ảnh cũ sau commit.
         service.updateProfile(10L, request(null, null, true), file);
         assertEquals("new-avatar", user.getAvatar().getImagePublicId());
         verify(cloud).registerRollbackCleanup("new-avatar");
@@ -99,6 +102,7 @@ class UserProfileServiceTests {
 
     @Test
     void removalDoesNotUploadAndDoesNotDeleteOldCloudFileOnRollback() {
+        // Kiểm tra: không upload hoặc xóa ảnh cũ khi rollback thao tác gỡ avatar.
         service.updateProfile(10L, request(null, null, true), null);
         assertNull(user.getAvatar());
         verify(cloud, never()).upload(any());
@@ -109,6 +113,7 @@ class UserProfileServiceTests {
 
     @Test
     void rejectsEmptyFileBeforeUploading() {
+        // Kiểm tra: từ chối file rỗng trước khi upload.
         var empty = new MockMultipartFile("avatar", "empty.png", "image/png", new byte[0]);
         assertThrows(IllegalArgumentException.class,
                 () -> service.updateProfile(10L, request(null, null, false), empty));
@@ -118,6 +123,7 @@ class UserProfileServiceTests {
 
     @Test
     void cloudFailureKeepsOldAvatarAndReturnsSharedHttpError() {
+        // Kiểm tra: giữ avatar cũ khi Cloudinary lỗi.
         when(cloud.upload(file)).thenThrow(new RuntimeException("test upload failure"));
         var error = assertThrows(ResponseStatusException.class,
                 () -> service.updateProfile(10L, request(null, null, false), file));
@@ -128,6 +134,7 @@ class UserProfileServiceTests {
 
     @Test
     void databaseFailureOccursAfterRegisteringNewFileForRollback() {
+        // Kiểm tra: đăng ký dọn ảnh mới trước khi ghi DB.
         when(images.save(any())).thenThrow(new IllegalStateException("test database failure"));
         assertThrows(IllegalStateException.class,
                 () -> service.updateProfile(10L, request(null, null, false), file));
@@ -137,6 +144,7 @@ class UserProfileServiceTests {
 
     @Test
     void missingProfileReturns404WithoutCallingAvatarService() {
+        // Kiểm tra: trả 404 khi hồ sơ không tồn tại.
         var error = assertThrows(ResponseStatusException.class, () -> service.getProfile(999L));
         assertEquals(404, error.getStatusCode().value());
         verifyNoInteractions(cloud, images);
@@ -144,6 +152,7 @@ class UserProfileServiceTests {
 
     @Test
     void validationRejectsTodayFutureInvalidPhoneAndMissingRequiredInformation() {
+        // Kiểm tra: từ chối ngày sinh, điện thoại và thông tin bắt buộc không hợp lệ.
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             assertFalse(validator.validate(request("091234567890123", LocalDate.now(), false)).isEmpty());
@@ -155,6 +164,7 @@ class UserProfileServiceTests {
 
     @Test
     void cloudCleanupDeletesNewImageOnlyForRollback() throws Exception {
+        // Kiểm tra: chỉ xóa ảnh mới khi transaction rollback.
         Cloudinary client = mock(Cloudinary.class);
         Uploader uploader = mock(Uploader.class);
         when(client.uploader()).thenReturn(uploader);

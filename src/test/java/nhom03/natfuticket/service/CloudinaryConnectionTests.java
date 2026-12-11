@@ -18,7 +18,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// Chạy riêng khi cần xác nhận upload/xóa thật; không gửi mail hay truy cập DB.
+
 @EnabledIfSystemProperty(named = "natfu.test.cloudinary", matches = "true")
 @SpringBootTest(classes = {CloudinaryConfig.class, CloudinaryServiceImpl.class},
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -28,6 +28,7 @@ class CloudinaryConnectionTests {
 
     @Test
     void uploadsActualPngAndDeletesItOnRollback() throws Exception {
+        // Kiểm tra: upload ảnh PNG thật và xóa ảnh khi nhận callback rollback.
         cloudinary.config.timeout = 15000;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", bytes);
@@ -42,7 +43,7 @@ class CloudinaryConnectionTests {
             service.registerRollbackCleanup(publicId);
             TransactionSynchronizationManager.getSynchronizations()
                     .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-            // not found xác nhận service đã xóa file, không chỉ nuốt lỗi kết nối.
+
             assertEquals("not found", cloudinary.uploader().destroy(publicId, Map.of()).get("result"));
         } finally {
             TransactionSynchronizationManager.clearSynchronization();

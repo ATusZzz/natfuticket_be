@@ -99,6 +99,7 @@ class ForgotPasswordTests {
 
     @Test
     void sendOtpNormalizesEmailAndPreservesPasswordAndSessions() throws Exception {
+        // Kiểm tra: chuẩn hóa email và giữ mật khẩu, phiên khi gửi OTP.
         String hash = account.getPasswordHash();
         MvcResult result = send("  RESET@NATFU.TEST  ").andExpect(status().isOk()).andReturn();
         verify(otp).saveOtp(EMAIL, "012345", OtpPurposeEnum.RESET_PASSWORD);
@@ -118,6 +119,7 @@ class ForgotPasswordTests {
 
     @Test
     void resetStoresBcryptRevokesSessionAndDeletesOtpOnlyAfterCommit() throws Exception {
+        // Kiểm tra: băm mật khẩu mới, thu hồi phiên và xóa OTP sau commit.
         doAnswer(call -> {
             assertEquals(1, transactions.commits);
             verify(tokens).deleteAllByAccountId(4L);
@@ -135,6 +137,7 @@ class ForgotPasswordTests {
 
     @Test
     void consumedCodeCannotBeUsedAgain() throws Exception {
+        // Kiểm tra: không sử dụng lại OTP đã dùng.
         AtomicBoolean available = new AtomicBoolean(true);
         when(otp.verifyOtp(EMAIL, "012345", OtpPurposeEnum.RESET_PASSWORD)).thenAnswer(call -> {
             if (!available.get()) throw new IllegalArgumentException("Mã OTP không còn hiệu lực. Vui lòng yêu cầu mã mới.");
@@ -150,6 +153,7 @@ class ForgotPasswordTests {
 
     @Test
     void wrongOtpDoesNotChangePasswordOrSessions() throws Exception {
+        // Kiểm tra: không đổi mật khẩu hoặc phiên khi OTP sai.
         reset("999999", PASSWORD, PASSWORD).andExpect(status().isBadRequest());
         verifyNoInteractions(tokens, email);
         verify(accounts, never()).saveAndFlush(any());
@@ -159,6 +163,7 @@ class ForgotPasswordTests {
 
     @Test
     void expiredOtpUsesSpecificMessage() throws Exception {
+        // Kiểm tra: báo lỗi riêng cho OTP hết hạn.
         when(otp.verifyOtp(EMAIL, "012345", OtpPurposeEnum.RESET_PASSWORD))
                 .thenThrow(new IllegalArgumentException("Mã OTP không còn hiệu lực. Vui lòng yêu cầu mã mới."));
         MvcResult result = reset("012345", PASSWORD, PASSWORD).andExpect(status().isBadRequest()).andReturn();
@@ -168,6 +173,7 @@ class ForgotPasswordTests {
 
     @Test
     void attemptLimitReturns429WithoutChangingAccount() throws Exception {
+        // Kiểm tra: giới hạn số lần nhập OTP và giữ nguyên tài khoản.
         when(otp.verifyOtp(EMAIL, "012345", OtpPurposeEnum.RESET_PASSWORD))
                 .thenThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                         "Bạn đã nhập sai OTP 5 lần. Vui lòng yêu cầu mã mới."));
@@ -178,6 +184,7 @@ class ForgotPasswordTests {
 
     @Test
     void cooldownResponsePropagatesWithoutSendingAnotherEmail() throws Exception {
+        // Kiểm tra: không gửi thêm email khi còn thời gian chờ.
         doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                 "Bạn vừa yêu cầu mã OTP. Vui lòng chờ trước khi gửi lại."))
                 .when(otp).saveOtp(EMAIL, "012345", OtpPurposeEnum.RESET_PASSWORD);
@@ -187,6 +194,7 @@ class ForgotPasswordTests {
 
     @Test
     void unknownEmailReturns404ForBothEndpoints() throws Exception {
+        // Kiểm tra: trả 404 khi email chưa đăng ký.
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.empty());
         send(EMAIL).andExpect(status().isNotFound());
         reset("012345", PASSWORD, PASSWORD).andExpect(status().isNotFound());
@@ -195,6 +203,7 @@ class ForgotPasswordTests {
 
     @Test
     void unverifiedAccountReturns403ForBothEndpoints() throws Exception {
+        // Kiểm tra: từ chối tài khoản chưa xác minh email.
         account.setIsEmailVerified(false);
         send(EMAIL).andExpect(status().isForbidden());
         reset("012345", PASSWORD, PASSWORD).andExpect(status().isForbidden());
@@ -203,6 +212,7 @@ class ForgotPasswordTests {
 
     @Test
     void lockedAccountReturns403ForBothEndpoints() throws Exception {
+        // Kiểm tra: từ chối tài khoản bị khóa.
         account.setIsActive(false);
         send(EMAIL).andExpect(status().isForbidden());
         reset("012345", PASSWORD, PASSWORD).andExpect(status().isForbidden());
@@ -211,6 +221,7 @@ class ForgotPasswordTests {
 
     @Test
     void invalidEmailUsesSharedValidationErrors() throws Exception {
+        // Kiểm tra: trả lỗi xác thực email theo mẫu chung.
         MvcResult result = send("invalid").andExpect(status().isBadRequest()).andReturn();
         assertTrue(mapper.readTree(body(result)).get("validationErrors").has("email"));
         verifyNoInteractions(accounts, email, tokens, otp);
@@ -218,6 +229,7 @@ class ForgotPasswordTests {
 
     @Test
     void invalidOtpAndWeakPasswordFailBeforeAccountLookup() throws Exception {
+        // Kiểm tra: từ chối OTP và mật khẩu yếu trước khi đọc tài khoản.
         reset("12345", PASSWORD, PASSWORD).andExpect(status().isBadRequest());
         reset("012345", "onlylowercase", "onlylowercase").andExpect(status().isBadRequest());
         verifyNoInteractions(accounts, email, tokens, otp);
@@ -225,12 +237,14 @@ class ForgotPasswordTests {
 
     @Test
     void mismatchDoesNotConsumeOtp() throws Exception {
+        // Kiểm tra: giữ OTP khi mật khẩu xác nhận không khớp.
         reset("012345", PASSWORD, "Different123").andExpect(status().isBadRequest());
         verifyNoInteractions(accounts, otp, tokens, email);
     }
 
     @Test
     void utf8PasswordOver72BytesIsRejected() {
+        // Kiểm tra: từ chối mật khẩu vượt 72 byte UTF-8.
         String password = "Aa1" + "ệ".repeat(24);
         assertThrows(IllegalArgumentException.class,
                 () -> auth.resetPassword(new ResetPasswordRequest(EMAIL, "012345", password, password)));
@@ -239,6 +253,7 @@ class ForgotPasswordTests {
 
     @Test
     void mailFailureCleansResetOtpWithoutChangingPassword() throws Exception {
+        // Kiểm tra: dọn OTP khi gửi mail lỗi và giữ mật khẩu cũ.
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email OTP."))
                 .when(email).sendPasswordResetOtp(EMAIL, "012345");
         send(EMAIL).andExpect(status().isServiceUnavailable());
@@ -250,6 +265,7 @@ class ForgotPasswordTests {
 
     @Test
     void databaseFailureKeepsOtpForRetry() {
+        // Kiểm tra: giữ OTP để thử lại khi DB lỗi.
         doThrow(new DataIntegrityViolationException("test database failure"))
                 .when(accounts).saveAndFlush(account);
         assertThrows(DataIntegrityViolationException.class,

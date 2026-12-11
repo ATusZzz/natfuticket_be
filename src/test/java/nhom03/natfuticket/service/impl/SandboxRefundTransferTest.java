@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 class SandboxRefundTransferTest {
     @Test
     void successfulRefundDebitsCompanyThenCreditsDemoBuyerAndSkipsCompletedSteps() {
+        // Kiểm tra: trừ bên nhận, cộng lại người mua và bỏ qua bước hoàn đã xong.
         var bookings = mock(BookingRepository.class);
         var transfers = mock(SandboxTransferRepository.class);
         var gateway = mock(SandboxGateway.class);
@@ -53,6 +54,7 @@ class SandboxRefundTransferTest {
 
     @Test
     void pendingRefundDoesNotMoveMoney() {
+        // Kiểm tra: không chuyển tiền khi yêu cầu hoàn còn chờ.
         var transfers = mock(SandboxTransferRepository.class);
         var gateway = mock(SandboxGateway.class);
         var refunds = mock(RefundRepository.class);

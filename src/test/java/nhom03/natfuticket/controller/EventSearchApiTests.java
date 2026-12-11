@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// Dùng PostgreSQL test riêng trên loopback, đã nạp database/natfu_ticket.sql.
+
 @EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte",
@@ -39,6 +39,7 @@ class EventSearchApiTests {
 
     @Test
     void guestCanListPublishedEventsWithoutDuplicateShows() throws Exception {
+        // Kiểm tra: liệt kê sự kiện công khai mà không lặp theo suất diễn.
         mvc.perform(get("/api/events").param("size", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].slug", contains(
@@ -56,6 +57,7 @@ class EventSearchApiTests {
 
     @Test
     void paginationCountsDistinctEventsEvenWhenPageIsEmpty() throws Exception {
+        // Kiểm tra: phân trang và đếm sự kiện kể cả khi trang rỗng.
         mvc.perform(get("/api/events").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].slug").value("chay-bo-binh-minh-5k"))
@@ -77,6 +79,7 @@ class EventSearchApiTests {
 
     @Test
     void searchMatchesVietnameseTitleWithAndWithoutAccents() throws Exception {
+        // Kiểm tra: tìm tên tiếng Việt có dấu và không dấu.
         for (String keyword : new String[]{"ĐÊM NHẠC", "dem nhac"}) {
             mvc.perform(get("/api/events").param("q", keyword))
                     .andExpect(status().isOk())
@@ -90,6 +93,7 @@ class EventSearchApiTests {
 
     @Test
     void mixedTicketEventShowsThePriceOfTheSelectedTicketType() throws Exception {
+        // Kiểm tra: tính giá theo loại vé đang lọc.
         mvc.perform(get("/api/events")
                         .param("city", "Thành phố Hồ Chí Minh")
                         .param("category", "acoustic")
@@ -110,6 +114,7 @@ class EventSearchApiTests {
     @Test
     @Transactional
     void locationAndVietnameseDateMustMatchTheSameUncancelledShow() throws Exception {
+        // Kiểm tra: lọc địa điểm và ngày trong cùng suất diễn hợp lệ.
         jdbc.update("""
                 UPDATE shows
                 SET venue_id = 1, start_time = TIMESTAMPTZ '2099-02-01 16:59:59+00',
@@ -144,6 +149,7 @@ class EventSearchApiTests {
 
     @Test
     void rejectsUnsupportedTicketTypeAndInvalidDateRanges() throws Exception {
+        // Kiểm tra: từ chối loại vé và khoảng ngày không hợp lệ.
         mvc.perform(get("/api/events").param("ticketType", "paid"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.validationErrors.ticketType").exists());
@@ -159,6 +165,7 @@ class EventSearchApiTests {
 
     @Test
     void featuredSupportsTrueFalseAndPaginationWithUpcoming() throws Exception {
+        // Kiểm tra: lọc sự kiện nổi bật và phân trang độc lập với upcoming.
         mvc.perform(get("/api/events").param("featured", "true").param("size", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(7));
@@ -187,6 +194,7 @@ class EventSearchApiTests {
 
     @Test
     void upcomingExcludesPastAndCancelledShowsAndKeepsTicketFilters() throws Exception {
+        // Kiểm tra: loại suất diễn đã qua hoặc đã hủy khi lọc upcoming.
         mvc.perform(get("/api/events").param("upcoming", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(14))
@@ -208,6 +216,7 @@ class EventSearchApiTests {
     @Test
     @Transactional
     void explicitDatesOverrideUpcomingForPastPublishedEvents() throws Exception {
+        // Kiểm tra: ưu tiên ngày lọc để tìm sự kiện đã qua.
         jdbc.update("""
                 UPDATE shows SET start_time = TIMESTAMPTZ '2020-01-02 03:00:00+00',
                     end_time = TIMESTAMPTZ '2020-01-02 06:00:00+00'
@@ -223,6 +232,7 @@ class EventSearchApiTests {
     @Test
     @Transactional
     void defaultSearchSelectsTheNextShowWhenTheFirstShowHasEnded() throws Exception {
+        // Kiểm tra: chọn suất diễn tiếp theo khi suất đầu đã kết thúc.
         jdbc.update("""
                 UPDATE shows SET start_time = CURRENT_TIMESTAMP - INTERVAL '1 day',
                     end_time = CURRENT_TIMESTAMP - INTERVAL '21 hours', status = 'COMPLETED'
@@ -242,6 +252,7 @@ class EventSearchApiTests {
     @Test
     @Transactional
     void ongoingEventsRemainVisibleByDefaultButAreNotUpcoming() throws Exception {
+        // Kiểm tra: giữ sự kiện đang diễn ra trong tìm kiếm mặc định.
         jdbc.update("""
                 UPDATE events SET start_date = CURRENT_TIMESTAMP - INTERVAL '1 hour',
                     end_date = CURRENT_TIMESTAMP + INTERVAL '1 hour'
@@ -265,6 +276,7 @@ class EventSearchApiTests {
     @Test
     @Transactional
     void anEventEndingNowIsHiddenByDefaultButItsDetailsRemainAccessible() throws Exception {
+        // Kiểm tra: ẩn sự kiện vừa kết thúc nhưng vẫn đọc được chi tiết.
         jdbc.update("""
                 UPDATE events SET start_date = CURRENT_TIMESTAMP - INTERVAL '1 day',
                     end_date = CURRENT_TIMESTAMP
@@ -283,6 +295,7 @@ class EventSearchApiTests {
 
     @Test
     void rejectsInvalidBooleanParameters() throws Exception {
+        // Kiểm tra: từ chối tham số boolean không hợp lệ.
         mvc.perform(get("/api/events").param("featured", "invalid"))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/events").param("upcoming", "invalid"))

@@ -95,6 +95,7 @@ class UserProfileApiTests {
 
     @Test
     void authenticatedUserGetsOwnProfileWithoutPrivateAccountFields() throws Exception {
+        // Kiểm tra: chỉ trả hồ sơ cá nhân và không lộ dữ liệu tài khoản nhạy cảm.
         mvc.perform(get("/api/users/me").with(user(new CustomerUserDetails(account))))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$.userId").value(profile.getUserId()))
@@ -106,6 +107,7 @@ class UserProfileApiTests {
 
     @Test
     void guestAndMissingCsrfAreRejected() throws Exception {
+        // Kiểm tra: từ chối khách chưa đăng nhập và yêu cầu thiếu CSRF.
         mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
         mvc.perform(request(validJson()).with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(request(validJson()).with(user(new CustomerUserDetails(account))))
@@ -114,6 +116,7 @@ class UserProfileApiTests {
 
     @Test
     void allRolesCanUpdateAndMeReflectsTheSavedName() throws Exception {
+        // Kiểm tra: lưu hồ sơ và cập nhật tên ở API phiên đăng nhập.
         for (RoleEnum role : RoleEnum.values()) {
             account.setRole(role);
             mvc.perform(request(validJson()).with(user(new CustomerUserDetails(account))).with(csrf()))
@@ -128,6 +131,7 @@ class UserProfileApiTests {
 
     @Test
     void invalidPhoneTodayBirthdayAndMissingNameReturnValidationErrors() throws Exception {
+        // Kiểm tra: từ chối điện thoại, ngày sinh và họ tên không hợp lệ.
         String invalid = "{\"fullName\":\" \",\"phone\":\"091234567890123\",\"dateOfBirth\":\""
                 + LocalDate.now() + "\",\"gender\":\"OTHER\",\"removeAvatar\":false}";
         mvc.perform(request(invalid).with(user(new CustomerUserDetails(account))).with(csrf()))
@@ -141,6 +145,7 @@ class UserProfileApiTests {
 
     @Test
     void missingJsonAndWrongPartContentTypeUseErrorResponse() throws Exception {
+        // Kiểm tra: trả lỗi thống nhất khi thiếu JSON hoặc sai kiểu multipart.
         mvc.perform(multipart("/api/users/me").with(r -> { r.setMethod("PATCH"); return r; })
                         .with(user(new CustomerUserDetails(account))).with(csrf()))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.path").value("/api/users/me"));
@@ -153,6 +158,7 @@ class UserProfileApiTests {
 
     @Test
     void replacementAndRemovalPersistAndCleanOldFilesAfterCommit() throws Exception {
+        // Kiểm tra: thay và xóa avatar rồi dọn ảnh cũ sau commit.
         Image old = seedAvatar();
         mvc.perform(request(validJson()).file(file()).with(user(new CustomerUserDetails(account))).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.avatarUrl").value("https://example.invalid/new.png"));
@@ -170,6 +176,7 @@ class UserProfileApiTests {
 
     @Test
     void failedCloudUploadRollsBackInformationAndKeepsOldAvatar() throws Exception {
+        // Kiểm tra: giữ hồ sơ và avatar cũ khi upload lỗi.
         Image old = seedAvatar();
         when(uploader.upload(any(), anyMap())).thenThrow(new java.io.IOException("test upload failure"));
         mvc.perform(request(validJson()).file(file()).with(user(new CustomerUserDetails(account))).with(csrf()))
@@ -182,6 +189,7 @@ class UserProfileApiTests {
 
     @Test
     void failedDatabaseWriteRollsBackAndCleansTheNewUploadOnly() throws Exception {
+        // Kiểm tra: rollback DB và chỉ xóa ảnh vừa upload khi ghi dữ liệu lỗi.
         Image old = seedAvatar();
         when(uploader.upload(any(), anyMap())).thenReturn(Map.of(
                 "secure_url", "https://example.invalid/" + "x".repeat(1100), "public_id", publicId));

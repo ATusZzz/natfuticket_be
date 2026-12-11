@@ -59,6 +59,7 @@ class ChangePasswordTests {
 
     @Test
     void blankCurrentStopsBeforeReadingAccountOrValidatingOtherFields() {
+        // Kiểm tra: dừng khi mật khẩu hiện tại để trống.
         var request = new ChangePasswordRequest(" ", "", "");
         assertEquals(Set.of("currentPassword"), invalidFields(request));
         verifyNoInteractions(accounts, tokens, entityManager);
@@ -67,6 +68,7 @@ class ChangePasswordTests {
 
     @Test
     void wrongCurrentWinsOverInvalidNewAndConfirmation() {
+        // Kiểm tra: ưu tiên báo mật khẩu hiện tại không đúng.
         var request = new ChangePasswordRequest("WrongPassword123", "1", "");
         var error = assertThrows(IllegalArgumentException.class, () -> auth.changePassword(4L, request));
         assertEquals("Mật khẩu hiện tại không chính xác.", error.getMessage());
@@ -77,6 +79,7 @@ class ChangePasswordTests {
 
     @Test
     void currentHasNoSizeConstraintAndIsCheckedByEncoder() {
+        // Kiểm tra: kiểm tra mật khẩu hiện tại bằng encoder.
         var request = new ChangePasswordRequest("x".repeat(100), NEXT, NEXT);
         var error = assertThrows(IllegalArgumentException.class, () -> auth.changePassword(4L, request));
         assertEquals("Mật khẩu hiện tại không chính xác.", error.getMessage());
@@ -84,6 +87,7 @@ class ChangePasswordTests {
 
     @Test
     void invalidNewStopsBeforeCheckingConfirmation() {
+        // Kiểm tra: dừng khi mật khẩu mới không hợp lệ.
         var request = new ChangePasswordRequest(CURRENT, "123", "");
         assertEquals(Set.of("newPassword"), invalidFields(request));
         verify(validator, never()).validateProperty(request, "confirmPassword");
@@ -92,6 +96,7 @@ class ChangePasswordTests {
 
     @Test
     void newMatchingOldWinsOverInvalidConfirmation() {
+        // Kiểm tra: ưu tiên báo mật khẩu mới trùng cũ.
         var request = new ChangePasswordRequest(CURRENT, CURRENT, "");
         var error = assertThrows(IllegalArgumentException.class, () -> auth.changePassword(4L, request));
         assertEquals("Mật khẩu mới phải khác mật khẩu hiện tại.", error.getMessage());
@@ -100,6 +105,7 @@ class ChangePasswordTests {
 
     @Test
     void utf8LimitUsesFriendlyMessageAndStopsBeforeConfirmation() {
+        // Kiểm tra: từ chối mật khẩu vượt giới hạn byte UTF-8.
         var request = new ChangePasswordRequest(CURRENT, "Aa1" + "á".repeat(35), "");
         var error = assertThrows(IllegalArgumentException.class, () -> auth.changePassword(4L, request));
         assertEquals("Mật khẩu mới quá dài. Vui lòng chọn mật khẩu ngắn hơn.", error.getMessage());
@@ -108,6 +114,7 @@ class ChangePasswordTests {
 
     @Test
     void blankAndMismatchedConfirmationAreHandledAfterNewPasswordPasses() {
+        // Kiểm tra: kiểm tra xác nhận sau khi mật khẩu mới hợp lệ.
         assertEquals(Set.of("confirmPassword"), invalidFields(new ChangePasswordRequest(CURRENT, NEXT, "")));
         var error = assertThrows(IllegalArgumentException.class,
                 () -> auth.changePassword(4L, new ChangePasswordRequest(CURRENT, NEXT, "OtherPassword123")));
@@ -117,6 +124,7 @@ class ChangePasswordTests {
 
     @Test
     void successPreservesWhitespaceHashesPasswordAndRevokesSession() {
+        // Kiểm tra: giữ khoảng trắng hợp lệ, băm mật khẩu mới và thu hồi phiên.
         String next = " " + NEXT + " ";
         var result = auth.changePassword(4L, new ChangePasswordRequest(CURRENT, next, next));
         assertEquals("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.", result.message());
@@ -131,6 +139,7 @@ class ChangePasswordTests {
 
     @Test
     void missingAccountReturns401() {
+        // Kiểm tra: trả 401 khi không tìm thấy tài khoản.
         when(accounts.findByIdForUpdate(4L)).thenReturn(Optional.empty());
         var error = assertThrows(ResponseStatusException.class,
                 () -> auth.changePassword(4L, new ChangePasswordRequest(CURRENT, NEXT, NEXT)));

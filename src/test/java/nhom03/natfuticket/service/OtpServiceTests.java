@@ -87,6 +87,7 @@ class OtpServiceTests {
 
     @Test
     void resetOtpIsIsolatedFromRegistrationAndUses300SecondCooldown() {
+        // Kiểm tra: tách OTP quên mật khẩu và OTP đăng ký, áp dụng thời gian chờ riêng.
         service.saveOtp(EMAIL, "111111");
         service.saveOtp(EMAIL, "222222", OtpPurposeEnum.RESET_PASSWORD);
         assertFalse(service.verifyOtp(EMAIL, "111111", OtpPurposeEnum.RESET_PASSWORD));
@@ -109,6 +110,7 @@ class OtpServiceTests {
 
     @Test
     void generatedOtpAlwaysHasSixAsciiDigits() {
+        // Kiểm tra: sinh OTP gồm sáu chữ số ASCII.
         for (int i = 0; i < 100; i++) {
             assertTrue(service.generateOtp().matches("[0-9]{6}"));
         }
@@ -116,6 +118,7 @@ class OtpServiceTests {
 
     @Test
     void normalizesEmailAndKeepsCorrectOtpUntilExplicitDeletion() {
+        // Kiểm tra: chuẩn hóa email và giữ OTP đúng đến khi xóa.
         service.saveOtp("  CUSTOMER@NATFU.TEST  ", "012345");
 
         assertTrue(service.verifyOtp(EMAIL, "012345"));
@@ -126,6 +129,7 @@ class OtpServiceTests {
 
     @Test
     void resendIsBlockedBefore60SecondsAndReplacesCodeAt60Seconds() {
+        // Kiểm tra: chỉ cho gửi lại và thay OTP sau 60 giây.
         service.saveOtp(EMAIL, "012345");
         now = 59;
 
@@ -143,6 +147,7 @@ class OtpServiceTests {
 
     @Test
     void cooldownExpiryDoesNotAutomaticallyReplaceOtpAndOtpExpiresAtFiveMinutes() {
+        // Kiểm tra: không tự thay OTP khi hết thời gian chờ và hết hạn sau năm phút.
         service.saveOtp(EMAIL, "012345");
         now = 60;
         assertTrue(service.verifyOtp(EMAIL, "012345"));
@@ -154,6 +159,7 @@ class OtpServiceTests {
 
     @Test
     void fifthWrongAttemptInvalidatesCodeEvenIfNextAttemptIsCorrect() {
+        // Kiểm tra: vô hiệu OTP sau lần nhập sai thứ năm.
         service.saveOtp(EMAIL, "012345");
         for (int i = 0; i < 4; i++) {
             assertFalse(service.verifyOtp(EMAIL, "999999"));
@@ -168,6 +174,7 @@ class OtpServiceTests {
 
     @Test
     void savingNewCodeResetsLimitAndExpiredLimitDoesNotBlockForever() {
+        // Kiểm tra: reset giới hạn khi tạo mã mới và khi bộ đếm hết hạn.
         service.saveOtp(EMAIL, "012345");
         for (int i = 0; i < 4; i++) {
             assertFalse(service.verifyOtp(EMAIL, "999999"));
@@ -190,6 +197,7 @@ class OtpServiceTests {
 
     @Test
     void laterWrongAttemptsDoNotExtendCounterOrOtpExpiration() {
+        // Kiểm tra: không kéo dài hạn OTP hoặc bộ đếm khi tiếp tục nhập sai.
         service.saveOtp(EMAIL, "012345");
         now = 10;
         assertFalse(service.verifyOtp(EMAIL, "999999"));
@@ -203,6 +211,7 @@ class OtpServiceTests {
 
     @Test
     void explicitDeletionKeepsCooldownAndNewCodeResetsWrongAttempts() {
+        // Kiểm tra: xóa OTP nhưng giữ thời gian chờ gửi lại.
         service.saveOtp(EMAIL, "012345");
         for (int i = 0; i < 4; i++) {
             assertFalse(service.verifyOtp(EMAIL, "999999"));
@@ -223,6 +232,7 @@ class OtpServiceTests {
 
     @Test
     void rejectsBlankEmailAndInvalidOtpWithoutSavingAnything() {
+        // Kiểm tra: từ chối email rỗng và mã OTP không hợp lệ.
         assertThrows(IllegalArgumentException.class, () -> service.saveOtp(null, "012345"));
         assertThrows(IllegalArgumentException.class, () -> service.saveOtp("  ", "012345"));
         assertThrows(IllegalArgumentException.class, () -> service.saveOtp(EMAIL, "12345"));

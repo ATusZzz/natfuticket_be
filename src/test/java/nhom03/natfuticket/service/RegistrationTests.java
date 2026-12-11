@@ -128,6 +128,7 @@ class RegistrationTests {
 
     @Test
     void registersPendingCustomerUsingBcryptAndCommitsWithoutReturningSecrets() throws Exception {
+        // Kiểm tra: tạo CUSTOMER chờ xác minh bằng mật khẩu BCrypt và không lộ bí mật.
         assertTrue(AopUtils.isAopProxy(auth));
         Instant before = Instant.now();
         MvcResult result = postRegistration(validRequest()).andExpect(status().isCreated()).andReturn();
@@ -172,6 +173,7 @@ class RegistrationTests {
 
     @Test
     void duplicateEmailReturns409WithoutCreatingRecordsOrSendingOtp() throws Exception {
+        // Kiểm tra: không tạo tài khoản hoặc gửi OTP khi email trùng.
         when(accounts.existsByEmailIgnoreCase(EMAIL)).thenReturn(true);
 
         MvcResult result = postRegistration(validRequest()).andExpect(status().isConflict()).andReturn();
@@ -183,6 +185,7 @@ class RegistrationTests {
 
     @Test
     void concurrentEmailConstraintFailureReturns409BeforeOtpOrMail() throws Exception {
+        // Kiểm tra: xử lý tranh chấp email trước khi gửi OTP và mail.
         when(accounts.saveAndFlush(any(Account.class)))
                 .thenThrow(new DataIntegrityViolationException("private-database-marker"));
 
@@ -194,6 +197,7 @@ class RegistrationTests {
 
     @Test
     void passwordMismatchReturns400WithoutCreatingRecords() throws Exception {
+        // Kiểm tra: từ chối mật khẩu xác nhận không khớp.
         RegisterRequest request = new RegisterRequest("Nguyễn Văn Phúc", EMAIL,
                 "0901234567", PASSWORD, "Different123");
 
@@ -205,6 +209,7 @@ class RegistrationTests {
 
     @Test
     void validatesReportPasswordPolicyWithoutRequiringSpecialCharacter() throws Exception {
+        // Kiểm tra: áp dụng quy tắc mật khẩu mà không bắt buộc ký tự đặc biệt.
         for (String password : new String[]{"abcdef12", "ABCDEF12", "Abcdefgh", "Abc123"}) {
             RegisterRequest request = new RegisterRequest("Nguyễn Văn Phúc", EMAIL,
                     "0901234567", password, password);
@@ -216,6 +221,7 @@ class RegistrationTests {
 
     @Test
     void rejectsPasswordsOverBcryptUtf8ByteLimit() throws Exception {
+        // Kiểm tra: từ chối mật khẩu vượt giới hạn byte BCrypt.
         String password = "Aa1" + "ế".repeat(24);
         RegisterRequest request = new RegisterRequest("Nguyễn Văn Phúc", EMAIL,
                 "0901234567", password, password);
@@ -228,6 +234,7 @@ class RegistrationTests {
 
     @Test
     void validationErrorsUseSharedResponseAndNeverLogRejectedPassword() throws Exception {
+        // Kiểm tra: trả lỗi xác thực chung và không ghi log mật khẩu.
         Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -254,6 +261,7 @@ class RegistrationTests {
 
     @Test
     void malformedJsonAndMissingBodyReturnShared400WithoutCallingService() throws Exception {
+        // Kiểm tra: từ chối JSON sai hoặc body trống trước khi gọi Service.
         for (String json : new String[]{"{invalid", ""}) {
             MvcResult result = mvc.perform(post("/api/auth/register")
                             .contentType(MediaType.APPLICATION_JSON).content(json))
@@ -266,6 +274,7 @@ class RegistrationTests {
 
     @Test
     void userPersistenceFailureRollsBackBeforeOtpAndMail() {
+        // Kiểm tra: rollback khi lưu hồ sơ lỗi trước bước OTP và mail.
         when(users.saveAndFlush(any(User.class)))
                 .thenThrow(new DataAccessResourceFailureException("database-unavailable"));
 
@@ -277,6 +286,7 @@ class RegistrationTests {
 
     @Test
     void rejectedOtpSaveRollsBackAndDoesNotDeleteExistingOtpOrSendMail() {
+        // Kiểm tra: giữ OTP hiện tại nếu bước tạo OTP mới bị từ chối.
         doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS))
                 .when(otp).saveOtp(EMAIL, "012345");
 
@@ -290,6 +300,7 @@ class RegistrationTests {
 
     @Test
     void mailFailureTriggersRollbackAndOtpCleanup() throws Exception {
+        // Kiểm tra: rollback và dọn OTP khi gửi mail đăng ký lỗi.
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email OTP."))
                 .when(email).sendVerificationOtp(EMAIL, "012345");
 
@@ -303,6 +314,7 @@ class RegistrationTests {
 
     @Test
     void otpCleanupFailureDoesNotReplaceOriginalMailFailure() {
+        // Kiểm tra: giữ lỗi gửi mail gốc khi dọn OTP cũng lỗi.
         ResponseStatusException mailFailure = new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email OTP.");
         doThrow(mailFailure).when(email).sendVerificationOtp(EMAIL, "012345");
@@ -317,6 +329,7 @@ class RegistrationTests {
 
     @Test
     void verifiesEmailAndDeletesOtpOnlyAfterCommitWithoutIssuingTokens() throws Exception {
+        // Kiểm tra: xác minh email và chỉ xóa OTP sau commit.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345")).thenReturn(true);
@@ -344,6 +357,7 @@ class RegistrationTests {
 
     @Test
     void missingAndLockedAccountsAreRejectedBeforeCheckingOtp() throws Exception {
+        // Kiểm tra: từ chối tài khoản không tồn tại hoặc bị khóa trước khi kiểm tra OTP.
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.empty());
         postVerification(EMAIL, "012345").andExpect(status().isNotFound());
 
@@ -357,6 +371,7 @@ class RegistrationTests {
 
     @Test
     void invalidOrExpiredOtpReturns400AndNeverUpdatesOrDeletesAccountOtp() throws Exception {
+        // Kiểm tra: không cập nhật tài khoản khi OTP sai hoặc hết hạn.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345")).thenReturn(false);
@@ -372,6 +387,7 @@ class RegistrationTests {
 
     @Test
     void repeatedVerificationStillChecksOtpWhenAccountIsAlreadyVerified() throws Exception {
+        // Kiểm tra: kiểm tra lại OTP khi tài khoản đã xác minh.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345")).thenReturn(true, false);
@@ -387,6 +403,7 @@ class RegistrationTests {
 
     @Test
     void verificationReportsExpiredCodeAndAttemptLimitAsDistinctErrors() throws Exception {
+        // Kiểm tra: phân biệt OTP hết hạn và vượt giới hạn nhập sai.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345"))
@@ -408,6 +425,7 @@ class RegistrationTests {
 
     @Test
     void malformedVerificationFieldsReturnValidationErrorsBeforeAcquiringLock() throws Exception {
+        // Kiểm tra: xác thực trường OTP trước khi khóa tài khoản.
         for (String code : new String[]{"12345", "1234567", "abcdef", "", "１２３４５６"}) {
             MvcResult result = postVerification(EMAIL, code)
                     .andExpect(status().isBadRequest()).andReturn();
@@ -421,6 +439,7 @@ class RegistrationTests {
 
     @Test
     void verificationDatabaseFailureKeepsOtpForRetry() {
+        // Kiểm tra: giữ OTP để thử lại khi DB lỗi lúc xác minh.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345")).thenReturn(true);
@@ -434,6 +453,7 @@ class RegistrationTests {
 
     @Test
     void verificationCommitFailureDoesNotDeleteOtp() {
+        // Kiểm tra: không xóa OTP khi commit xác minh thất bại.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345")).thenReturn(true);
@@ -448,6 +468,7 @@ class RegistrationTests {
 
     @Test
     void cleanupFailureAfterVerificationStillReturnsSuccess() throws Exception {
+        // Kiểm tra: vẫn trả thành công nếu dọn OTP sau commit lỗi.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         when(otp.verifyOtp(EMAIL, "012345")).thenReturn(true);
@@ -462,6 +483,7 @@ class RegistrationTests {
 
     @Test
     void resendsOtpForPendingAccountWithoutChangingAccountOrIssuingTokens() throws Exception {
+        // Kiểm tra: gửi lại OTP cho tài khoản chờ mà không tạo token.
         Account account = pendingAccount();
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account));
         Instant before = Instant.now();
@@ -493,6 +515,7 @@ class RegistrationTests {
 
     @Test
     void resendRejectsMissingLockedAndVerifiedAccountsBeforeSending() throws Exception {
+        // Kiểm tra: từ chối gửi lại cho tài khoản thiếu, bị khóa hoặc đã xác minh.
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.empty());
         postResend(EMAIL).andExpect(status().isNotFound());
 
@@ -510,6 +533,7 @@ class RegistrationTests {
 
     @Test
     void resendValidatesEmailBeforeLookingUpAccount() throws Exception {
+        // Kiểm tra: xác thực email trước khi tìm tài khoản để gửi lại.
         for (String address : new String[]{"invalid", "", "  "}) {
             MvcResult result = postResend(address).andExpect(status().isBadRequest()).andReturn();
             assertTrue(error(result).validationErrors().containsKey("email"));
@@ -519,6 +543,7 @@ class RegistrationTests {
 
     @Test
     void resendDuringCooldownReturns429WithoutDeletingExistingCodeOrSendingMail() throws Exception {
+        // Kiểm tra: không xóa mã cũ hoặc gửi mail khi còn thời gian chờ.
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(pendingAccount()));
         doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                 "Vui lòng chờ đủ 60 giây kể từ lần gửi trước."))
@@ -533,6 +558,7 @@ class RegistrationTests {
 
     @Test
     void resendMailFailureRollsBackAndCleansNewOtp() throws Exception {
+        // Kiểm tra: rollback và dọn OTP mới khi gửi lại mail lỗi.
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(pendingAccount()));
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email OTP."))
                 .when(email).sendVerificationOtp(EMAIL, "012345");
@@ -545,6 +571,7 @@ class RegistrationTests {
 
     @Test
     void resendCleanupFailureDoesNotReplaceMailError() {
+        // Kiểm tra: không thay lỗi gửi mail bằng lỗi dọn OTP.
         when(accounts.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(pendingAccount()));
         ResponseStatusException mailFailure = new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email OTP.");
@@ -603,8 +630,8 @@ class RegistrationTests {
         }
     }
 
-    // Dùng transaction interceptor/callback thật của Spring và manager giả lập;
-    // không kết nối database, Redis hoặc SMTP thật.
+
+
     static class TestTransactionManager extends AbstractPlatformTransactionManager {
         int commits;
         int rollbacks;
