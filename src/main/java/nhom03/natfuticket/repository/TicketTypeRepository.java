@@ -13,6 +13,16 @@ import java.util.Optional;
 public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
 
     @Modifying
+    @Query(value = "DELETE FROM map_zones WHERE event_id = :eventId", nativeQuery = true)
+    void deleteZonesByEventId(@Param("eventId") Long eventId);
+
+    @Modifying
+    @Query(value = "INSERT INTO map_zones (event_id, map_image_id, ticket_type_id, shape, display_order) VALUES (:eventId, :imageId, :ticketId, CAST(:shape AS jsonb), :position)", nativeQuery = true)
+    void insertZone(@Param("eventId") Long eventId, @Param("imageId") Long imageId,
+                    @Param("ticketId") Long ticketId, @Param("shape") String shape,
+                    @Param("position") int position);
+
+    @Modifying
     @Query(
             value =
                     "UPDATE ticket_types SET"

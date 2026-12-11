@@ -19,7 +19,7 @@ import java.util.Map;
 @RequestMapping("/api/images")
 public class ImageController {
 
-    private static final long MAX_BYTES = 3L * 1024 * 1024;
+    private static final long MAX_BYTES = 10L * 1024 * 1024;
     private static final Map<String, String> EXTENSIONS = Map.of(
             "image/jpeg", "jpg",
             "image/png", "png",
@@ -38,7 +38,7 @@ public class ImageController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng chọn ảnh.");
         }
         if (file.getSize() > MAX_BYTES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ảnh không được vượt quá 3 MB.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ảnh không được vượt quá 10 MB.");
         }
         String extension = EXTENSIONS.get(file.getContentType());
         if (extension == null) {
