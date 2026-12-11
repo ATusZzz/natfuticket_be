@@ -4,7 +4,6 @@ import com.cloudinary.Cloudinary;
 import nhom03.natfuticket.config.CloudinaryConfig;
 import nhom03.natfuticket.service.impl.CloudinaryServiceImpl;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
@@ -19,7 +18,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 
-@EnabledIfSystemProperty(named = "natfu.test.cloudinary", matches = "true")
 @SpringBootTest(classes = {CloudinaryConfig.class, CloudinaryServiceImpl.class},
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class CloudinaryConnectionTests {
