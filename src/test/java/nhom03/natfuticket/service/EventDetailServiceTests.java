@@ -23,6 +23,7 @@ class EventDetailServiceTests {
 
     @Test
     void returns404BeforeReadingShowsOrImagesWhenEventIsNotPublic() {
+        // Kiểm tra: trả 404 trước khi tải dữ liệu sự kiện chưa công khai.
         when(repository.findDetailBySlug("missing", statuses)).thenReturn(Optional.empty());
         var error = assertThrows(ResponseStatusException.class, () -> service.getDetail("missing"));
         assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
@@ -33,6 +34,7 @@ class EventDetailServiceTests {
 
     @Test
     void groupsTicketsByShowAndPreservesQueryOrderInsteadOfSortingById() {
+        // Kiểm tra: gom loại vé theo suất diễn và giữ thứ tự truy vấn.
         mockEvent();
         var rows = List.of(
                 ticket(30L, 5L, 100, 20), ticket(30L, 6L, 50, 50), ticket(10L, 7L, 300, 0)
@@ -48,6 +50,7 @@ class EventDetailServiceTests {
 
     @Test
     void retainsShowsWithoutTicketTypesAndAllowsMissingAvatar() {
+        // Kiểm tra: giữ suất diễn chưa có loại vé và cho phép avatar rỗng.
         mockEvent();
         var show = mock(EventRepository.ShowTicketRow.class);
         when(show.getShowId()).thenReturn(9L);
@@ -61,6 +64,7 @@ class EventDetailServiceTests {
 
     @Test
     void returnsMetadataAndImagesWhenThereAreNoVisibleShows() {
+        // Kiểm tra: trả thông tin và ảnh khi chưa có suất diễn hiển thị.
         mockEvent();
         var image = mock(EventRepository.ImageRow.class);
         when(image.getId()).thenReturn(3L);
@@ -89,6 +93,7 @@ class EventDetailServiceTests {
 
     @Test
     void mapsOneIntroductionImageSeparatelyFromOtherImages() {
+        // Kiểm tra: tách ảnh giới thiệu khỏi các loại ảnh khác.
         var event = mockEvent();
         when(event.getDescriptionImageId()).thenReturn(22L);
         when(event.getDescriptionImageUrl()).thenReturn("https://res.cloudinary.com/demo/image/upload/sample.jpg");

@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
-// Chỉ chạy khi bật rõ ràng; luôn dùng cụm PostgreSQL test riêng trên loopback.
+
 @EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LoginDatabaseTests {
@@ -69,6 +69,7 @@ class LoginDatabaseTests {
 
     @Test
     void concurrentLoginsLeaveExactlyOneCurrentSessionAndOldLogoutCannotRevokeIt() throws Exception {
+        // Kiểm tra: hai lần đăng nhập đồng thời chỉ giữ một phiên hiện tại.
         long before = version();
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -103,6 +104,7 @@ class LoginDatabaseTests {
 
     @Test
     void concurrentLoginAndLogoutKeepTheNewLoginSessionValid() throws Exception {
+        // Kiểm tra: đăng xuất phiên cũ không vô hiệu hóa lần đăng nhập mới.
         String address = "login-logout-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -134,6 +136,7 @@ class LoginDatabaseTests {
 
     @Test
     void concurrentPasswordChangesAllowOnlyOneUseOfTheOldPassword() throws Exception {
+        // Kiểm tra: hai lần đổi mật khẩu đồng thời chỉ dùng mật khẩu cũ một lần.
         String address = "password-race-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -156,13 +159,14 @@ class LoginDatabaseTests {
 
     @Test
     void preloadedAccountMustNotReuseSessionVersionAfterAnotherLoginCommits() {
+        // Kiểm tra: đọc lại phiên sau khi lần đăng nhập khác commit.
         String address = "preloaded-login-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         TransactionTemplate transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
         try {
             transaction.execute(status -> {
-                // Mô phỏng Account đã được nạp trong cùng persistence context trước khi service lấy khóa.
+
                 var cached = context.getBean(AccountRepository.class).findById(id).orElseThrow();
                 assertEquals(0L, cached.getSessionVersion());
                 Future<LoginResponse> other = executor.submit(() -> auth.login(new LoginRequest(address, "Natfu@123")));
@@ -181,6 +185,7 @@ class LoginDatabaseTests {
 
     @Test
     void preloadedAccountMustRejectOldPasswordAfterAnotherPasswordChangeCommits() {
+        // Kiểm tra: đọc lại mật khẩu sau khi lần đổi mật khẩu khác commit.
         String address = "preloaded-password-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -225,6 +230,7 @@ class LoginDatabaseTests {
 
     @Test
     void meProjectionFetchesProfileAndAvatarInOneStatement() {
+        // Kiểm tra: lấy hồ sơ và avatar trong một truy vấn phiên đăng nhập.
         var statistics = context.getBean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
         var me = auth.me(5L);
@@ -236,6 +242,7 @@ class LoginDatabaseTests {
 
     @Test
     void refreshInsertFailureRollsBackVersionAndPreviousTokenDeletion() {
+        // Kiểm tra: rollback phiên và token khi lưu refresh token lỗi.
         long before = version();
         var previousTokens = jdbc.queryForList(
                 "SELECT refresh_token FROM refresh_tokens WHERE account_id=4 ORDER BY id", String.class);
@@ -253,6 +260,7 @@ class LoginDatabaseTests {
 
     @Test
     void passwordResetCommitsNewHashAndRevokesPreviousSession() {
+        // Kiểm tra: đặt lại mật khẩu và thu hồi phiên cũ trong cùng transaction.
         String address = "reset-success-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));
@@ -277,6 +285,7 @@ class LoginDatabaseTests {
 
     @Test
     void otpMailFailurePreservesRealPasswordVersionAndPreviousSession() {
+        // Kiểm tra: giữ mật khẩu và phiên khi gửi OTP lỗi.
         String address = "reset-fail-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));
@@ -291,6 +300,60 @@ class LoginDatabaseTests {
         assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
         assertEquals(previous.refreshToken(), jdbc.queryForObject(
                 "SELECT refresh_token FROM refresh_tokens WHERE account_id=?", String.class, id));
+    }
+
+    @Test
+    void simultaneousPasswordResetsCannotConsumeTheSameOtpTwice() throws Exception {
+        // Kiểm tra: hai yêu cầu đặt lại mật khẩu cùng OTP chỉ đổi mật khẩu một lần.
+        String address = "reset-race-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        var available = new java.util.concurrent.atomic.AtomicBoolean(true);
+        OtpService otp = context.getBean(OtpService.class);
+        when(otp.verifyOtp(address, "012345", OtpPurposeEnum.RESET_PASSWORD)).thenAnswer(i -> {
+            if (!available.get()) throw new IllegalArgumentException("OTP đã dùng");
+            return true;
+        });
+        doAnswer(i -> { available.set(false); return null; }).when(otp).deleteOtp(address, OtpPurposeEnum.RESET_PASSWORD);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Boolean> reset = () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                try { auth.resetPassword(new ResetPasswordRequest(address,"012345","NewPassword123","NewPassword123")); return true; }
+                catch (IllegalArgumentException e) { return false; }
+            };
+            var first = pool.submit(reset); var second = pool.submit(reset); start.countDown();
+            assertNotEquals(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+        }
+        assertEquals(1L, jdbc.queryForObject("SELECT session_version FROM accounts WHERE account_id=?", Long.class, id));
+        verify(otp, times(1)).deleteOtp(address, OtpPurposeEnum.RESET_PASSWORD);
+    }
+
+    @Test
+    void simultaneousVerificationConsumesOtpOnceAndKeepsOneUser() throws Exception {
+        // Kiểm tra: hai yêu cầu xác thực cùng tài khoản không sử dụng lại OTP đã xóa.
+        String address = "verify-race-" + UUID.randomUUID() + "@natfu.test";
+        long id = createResetAccount(address);
+        jdbc.update("UPDATE accounts SET is_email_verified=false WHERE account_id=?", id);
+        var available = new java.util.concurrent.atomic.AtomicBoolean(true);
+        OtpService otp = context.getBean(OtpService.class);
+        when(otp.verifyOtp(address, "012345")).thenAnswer(i -> {
+            if (!available.get()) throw new IllegalArgumentException("OTP đã dùng");
+            return true;
+        });
+        doAnswer(i -> { available.set(false); return null; }).when(otp).deleteOtp(address);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Boolean> verify = () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                try { auth.verifyOtp(new nhom03.natfuticket.dto.request.VerifyOtpRequest(address,"012345")); return true; }
+                catch (IllegalArgumentException e) { return false; }
+            };
+            var first = pool.submit(verify); var second = pool.submit(verify); start.countDown();
+            assertNotEquals(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+        }
+        assertTrue(jdbc.queryForObject("SELECT is_email_verified FROM accounts WHERE account_id=?", Boolean.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM users WHERE account_id=?", Integer.class, id));
+        verify(otp, times(1)).deleteOtp(address);
     }
 
     private long createResetAccount(String address) {
@@ -311,6 +374,7 @@ class LoginDatabaseTests {
 
     @Test
     void databaseFailureDuringResetPreservesPasswordVersionTokensAndOtp() {
+        // Kiểm tra: giữ mật khẩu, phiên, token và OTP khi DB lỗi.
         String address = "reset-db-fail-" + UUID.randomUUID() + "@natfu.test";
         long id = createResetAccount(address);
         LoginResponse previous = auth.login(new LoginRequest(address, "Natfu@123"));

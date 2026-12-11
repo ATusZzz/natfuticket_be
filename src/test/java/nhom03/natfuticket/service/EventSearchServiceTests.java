@@ -36,6 +36,7 @@ class EventSearchServiceTests {
 
     @Test
     void normalizesVietnameseFiltersAndConvertsInclusiveDatesToInstantBounds() {
+        // Kiểm tra: chuẩn hóa bộ lọc tiếng Việt và biên ngày theo múi giờ.
         var page = PageRequest.of(0, 8);
         var from = Instant.parse("2026-11-09T17:00:00Z");
         var until = Instant.parse("2026-11-12T17:00:00Z");
@@ -53,6 +54,7 @@ class EventSearchServiceTests {
 
     @Test
     void usesConfiguredTimeZoneWhenOnlyEndDateIsProvided() {
+        // Kiểm tra: dùng múi giờ cấu hình khi chỉ nhập ngày kết thúc.
         var utcService = new EventSearchServiceImpl(repository, "UTC");
         var page = PageRequest.of(0, 8);
         var until = Instant.parse("2026-11-13T00:00:00Z");
@@ -65,6 +67,7 @@ class EventSearchServiceTests {
 
     @Test
     void defaultsToFirstPageAndReturnsEmptyResultMetadata() {
+        // Kiểm tra: dùng trang mặc định và trả metadata cho kết quả rỗng.
         var page = PageRequest.of(0, 8);
         when(repository.search("", "", "", "", null, true, null, null, page)).thenReturn(Page.empty(page));
 
@@ -79,6 +82,7 @@ class EventSearchServiceTests {
 
     @Test
     void mapsSlugAndStartTimeAndPreservesAnUnannouncedTicketPrice() {
+        // Kiểm tra: ánh xạ slug, thời gian và giá vé chưa công bố.
         var row = mock(EventRepository.EventRow.class);
         when(row.getSlug()).thenReturn("natfu-live-concert");
         when(row.getStartsAt()).thenReturn("2026-11-10T12:30:00.000000Z");
@@ -99,6 +103,7 @@ class EventSearchServiceTests {
 
     @Test
     void rejectsReversedDatesBeforeQueryingRepository() {
+        // Kiểm tra: từ chối khoảng ngày đảo ngược trước khi truy vấn.
         var request = new EventSearchRequest(null, null, null, null, null, null, "2026-11-12", "2026-11-10", null, null);
 
         var error = assertThrows(ResponseStatusException.class, () -> service.search(request));
@@ -110,6 +115,7 @@ class EventSearchServiceTests {
 
     @Test
     void rejectsNonexistentCalendarDateBeforeQueryingRepository() {
+        // Kiểm tra: từ chối ngày không tồn tại trước khi truy vấn.
         var request = new EventSearchRequest(null, null, null, null, null, null, null, "2026-02-30", null, null);
 
         var error = assertThrows(ResponseStatusException.class, () -> service.search(request));
@@ -122,6 +128,7 @@ class EventSearchServiceTests {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void passesFeaturedFilterWithoutRequiringUpcoming(boolean featured) {
+        // Kiểm tra: lọc nổi bật không bắt buộc upcoming.
         var page = PageRequest.of(0, 4);
         when(repository.search("", "", "", "", featured, true, null, null, page))
                 .thenReturn(Page.empty(page));
@@ -135,6 +142,7 @@ class EventSearchServiceTests {
 
     @Test
     void upcomingWithoutDatesUsesCurrentInstantAsLowerBound() {
+        // Kiểm tra: dùng thời điểm hiện tại khi lọc upcoming không có ngày.
         var page = PageRequest.of(0, 4);
         when(repository.search(eq(""), eq(""), eq(""), eq(""), isNull(), eq(true),
                 any(Instant.class), isNull(), eq(page))).thenReturn(Page.empty(page));
@@ -154,6 +162,7 @@ class EventSearchServiceTests {
 
     @Test
     void explicitDatesOverrideUpcomingAndCanFindPastEvents() {
+        // Kiểm tra: ưu tiên ngày nhập để tìm sự kiện đã qua.
         var page = PageRequest.of(0, 8);
         var from = Instant.parse("2020-01-01T17:00:00Z");
         var until = Instant.parse("2020-01-03T17:00:00Z");
@@ -169,6 +178,7 @@ class EventSearchServiceTests {
 
     @Test
     void onlyAnEndDateAlsoOverridesUpcoming() {
+        // Kiểm tra: ưu tiên ngày kết thúc thay cho upcoming.
         var page = PageRequest.of(0, 8);
         var until = Instant.parse("2020-01-03T17:00:00Z");
         when(repository.search("", "", "", "", null, false, null, until, page))
@@ -183,6 +193,7 @@ class EventSearchServiceTests {
 
     @Test
     void onlyAStartDateAlsoAllowsSearchingPastEvents() {
+        // Kiểm tra: cho phép tìm quá khứ khi chỉ nhập ngày bắt đầu.
         var page = PageRequest.of(0, 8);
         var from = Instant.parse("2020-01-01T17:00:00Z");
         when(repository.search("", "", "", "", null, false, from, null, page))

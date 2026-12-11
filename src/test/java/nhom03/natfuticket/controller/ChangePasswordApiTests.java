@@ -89,6 +89,7 @@ class ChangePasswordApiTests {
 
     @Test
     void requiresAuthenticationAndCsrf() throws Exception {
+        // Kiểm tra: bắt buộc đăng nhập và CSRF.
         mvc.perform(post("/api/auth/change-password").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(json(CURRENT, NEXT, NEXT))).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/change-password").cookie(cookie()).contentType(MediaType.APPLICATION_JSON)
@@ -98,6 +99,7 @@ class ChangePasswordApiTests {
 
     @Test
     void wrongCurrentWinsOverBadNewAndConfirmationAndKeepsCookies() throws Exception {
+        // Kiểm tra: ưu tiên báo sai mật khẩu hiện tại và giữ cookie.
         var response = mvc.perform(post("/api/auth/change-password").cookie(cookie()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json("WrongPassword123", "1", "")))
                 .andExpect(status().isBadRequest())
@@ -109,6 +111,7 @@ class ChangePasswordApiTests {
 
     @Test
     void validationErrorsFollowCurrentThenNewThenConfirmation() throws Exception {
+        // Kiểm tra: kiểm tra thứ tự xác thực các trường mật khẩu.
         String[][] cases = {{"", "1", "", "currentPassword"},
                 {CURRENT, "1", "", "newPassword"}, {CURRENT, NEXT, "", "confirmPassword"}};
         for (String[] data : cases) {
@@ -123,6 +126,7 @@ class ChangePasswordApiTests {
 
     @Test
     void newPasswordEqualityAndUtf8LengthAreCheckedBeforeConfirmation() throws Exception {
+        // Kiểm tra: kiểm tra mật khẩu mới trùng cũ và giới hạn UTF-8.
         mvc.perform(post("/api/auth/change-password").cookie(cookie()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json(CURRENT, CURRENT, "")))
                 .andExpect(status().isBadRequest())
@@ -136,6 +140,7 @@ class ChangePasswordApiTests {
 
     @Test
     void allRolesCanChangePasswordAndOldTokensCannotBeReused() throws Exception {
+        // Kiểm tra: cho phép các vai trò đổi mật khẩu và thu hồi token cũ.
         for (RoleEnum role : RoleEnum.values()) {
             account = accounts.findById(account.getAccountId()).orElseThrow();
             account.setRole(role);
@@ -155,7 +160,7 @@ class ChangePasswordApiTests {
             assertTrue(encoder.matches(next, accounts.findById(account.getAccountId()).orElseThrow().getPasswordHash()));
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE account_id=?", Integer.class, account.getAccountId()));
             mvc.perform(get("/api/auth/me").cookie(cookie())).andExpect(status().isUnauthorized());
-            // Khôi phục mật khẩu của fixture để mỗi role kiểm tra cùng điều kiện.
+
             account = accounts.findById(account.getAccountId()).orElseThrow();
             account.setPasswordHash(encoder.encode(NEXT));
             accounts.saveAndFlush(account);
@@ -164,6 +169,7 @@ class ChangePasswordApiTests {
 
     @Test
     void successRejectsOldPasswordAndAcceptsNewPasswordOnLogin() throws Exception {
+        // Kiểm tra: đăng nhập được bằng mật khẩu mới và từ chối mật khẩu cũ.
         mvc.perform(post("/api/auth/change-password").cookie(cookie()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json(CURRENT, NEXT, NEXT)))
                 .andExpect(status().isOk());
@@ -177,6 +183,7 @@ class ChangePasswordApiTests {
 
     @Test
     void failedDatabaseUpdateRollsBackPasswordVersionTokensAndDoesNotClearCookies() {
+        // Kiểm tra: rollback mật khẩu và phiên khi cập nhật DB thất bại.
         jdbc.execute("ALTER TABLE accounts ADD CONSTRAINT test_reject_password_change CHECK (account_id <> "
                 + account.getAccountId() + " OR session_version = 7) NOT VALID");
         CookieService cookies = mock(CookieService.class);

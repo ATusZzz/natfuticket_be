@@ -116,6 +116,7 @@ class LoginTests {
     @ParameterizedTest
     @EnumSource(value = RoleEnum.class, names = {"CUSTOMER", "ORGANIZER", "ADMIN"})
     void verifiedLoginCommitsNewSessionAndReturnsOnlyMessage(RoleEnum role) throws Exception {
+        // Kiểm tra: tạo phiên mới cho tài khoản đã xác minh mà không lộ token trong body.
         account.setRole(role);
         MvcResult result = login(new LoginRequest("  MEMBER@NATFU.TEST  ", PASSWORD))
                 .andExpect(status().isOk()).andReturn();
@@ -149,6 +150,7 @@ class LoginTests {
 
     @Test
     void pendingLoginSendsOtpBeforeReturning202WithoutCreatingTokens() throws Exception {
+        // Kiểm tra: gửi OTP cho tài khoản chưa xác minh và chưa tạo token.
         account.setIsEmailVerified(false);
         MvcResult result = login(new LoginRequest(EMAIL, PASSWORD))
                 .andExpect(status().isAccepted()).andReturn();
@@ -167,6 +169,7 @@ class LoginTests {
 
     @Test
     void pendingLoginCooldownReturns429WithoutSendingOrDeletingExistingOtp() throws Exception {
+        // Kiểm tra: giữ OTP đang có khi còn thời gian chờ.
         account.setIsEmailVerified(false);
         doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng chờ đủ 60 giây."))
                 .when(otp).saveOtp(EMAIL, "012345");
@@ -177,6 +180,7 @@ class LoginTests {
 
     @Test
     void pendingMailFailureRollsBackAndCleansOtp() throws Exception {
+        // Kiểm tra: rollback và dọn OTP khi gửi mail xác minh lỗi.
         account.setIsEmailVerified(false);
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email OTP."))
                 .when(email).sendVerificationOtp(EMAIL, "012345");
@@ -188,6 +192,7 @@ class LoginTests {
 
     @Test
     void incorrectPasswordAndUnknownEmailHaveSame401AndNeverSendOtp() throws Exception {
+        // Kiểm tra: báo lỗi thống nhất cho sai mật khẩu và email không tồn tại.
         account.setIsEmailVerified(false);
         MvcResult wrong = login(new LoginRequest(EMAIL, "wrong-password"))
                 .andExpect(status().isUnauthorized()).andReturn();
@@ -201,6 +206,7 @@ class LoginTests {
 
     @Test
     void lockedAccountDoesNotCreateSession() throws Exception {
+        // Kiểm tra: không tạo phiên cho tài khoản bị khóa.
         account.setIsActive(false);
         login(new LoginRequest(EMAIL, PASSWORD)).andExpect(status().isForbidden());
         verifyNoInteractions(otp, email, tokens);
@@ -208,6 +214,7 @@ class LoginTests {
 
     @Test
     void validationReturnsFieldErrorsAndUtf8LimitDoesNotReachBcrypt() throws Exception {
+        // Kiểm tra: xác thực dữ liệu và giới hạn UTF-8 trước BCrypt.
         MvcResult invalid = login(new LoginRequest("invalid", ""))
                 .andExpect(status().isBadRequest()).andReturn();
         assertTrue(mapper.readTree(body(invalid)).get("validationErrors").has("email"));
@@ -218,6 +225,7 @@ class LoginTests {
 
     @Test
     void failedCommitNeverWritesAuthenticationCookies() {
+        // Kiểm tra: không ghi cookie nếu commit thất bại.
         transactions.failCommit = true;
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         AuthController controller = new AuthController(auth, context.getBean(CookieService.class), jwt);
@@ -227,6 +235,7 @@ class LoginTests {
 
     @Test
     void previousAccessTokenVersionIsReplacedByNewLogin() {
+        // Kiểm tra: thay phiên cũ bằng phiên đăng nhập mới.
         String previous = jwt.generateAccessToken(4L, EMAIL, account.getRole(), 6L);
         var result = auth.login(new LoginRequest(EMAIL, PASSWORD));
         assertNotEquals(jwt.extractClaims(previous, true).get("sessionVersion", Long.class), account.getSessionVersion());
@@ -235,6 +244,7 @@ class LoginTests {
 
     @Test
     void meUsesAuthenticatedAccountIdAndReturnsAvatarWithoutSecrets() throws Exception {
+        // Kiểm tra: trả hồ sơ theo tài khoản đang đăng nhập và không lộ bí mật.
         when(accounts.findMeByAccountId(4L)).thenReturn(Optional.of(new MeResponse(
                 4L, 10L, EMAIL, RoleEnum.CUSTOMER, "Khách hàng", "0901234567", "https://example.test/avatar.jpg")));
         var principal = new CustomerUserDetails(account);
@@ -249,12 +259,14 @@ class LoginTests {
 
     @Test
     void unavailableMeReturns401() {
+        // Kiểm tra: trả 401 khi không lấy được phiên.
         assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class,
                 () -> auth.me(4L)).getStatusCode());
     }
 
     @Test
     void logoutRevokesCurrentSessionAndRemovesCookiesUsingOriginalPaths() throws Exception {
+        // Kiểm tra: thu hồi phiên và xóa cookie đúng đường dẫn khi đăng xuất.
         RefreshToken token = new RefreshToken();
         token.setAccount(account);
         token.setRefreshToken("current-refresh");
@@ -272,6 +284,7 @@ class LoginTests {
 
     @Test
     void oldLogoutCannotRevokeNewLoginSession() {
+        // Kiểm tra: đăng xuất phiên cũ không thu hồi phiên mới.
         RefreshToken token = new RefreshToken();
         token.setAccount(account);
         when(tokens.findByRefreshToken("old-refresh"))
@@ -284,6 +297,7 @@ class LoginTests {
 
     @Test
     void logoutWithoutKnownRefreshIsIdempotent() {
+        // Kiểm tra: đăng xuất lặp không gây lỗi khi refresh token không tồn tại.
         auth.logout(null);
         auth.logout("unknown-refresh");
         verify(accounts, never()).findByIdForUpdate(anyLong());

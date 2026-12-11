@@ -43,6 +43,7 @@ class EventDetailApiTests {
 
     @Test
     void guestCanReadPublishedEventWithCorrectShowTicketsAndCloudinaryImages() throws Exception {
+        // Kiểm tra: trả sự kiện công khai kèm suất diễn, vé và ảnh.
         mvc.perform(get("/api/events/natfu-live-concert"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slug").value("natfu-live-concert"))
@@ -64,6 +65,7 @@ class EventDetailApiTests {
     @ParameterizedTest
     @ValueSource(strings = {"missing", "su-kien-dang-soan", "workshop-spring-boot-cho-duyet", "trien-lam-mau-bi-tu-choi", "le-hoi-da-huy"})
     void missingOrNonPublicEventsReturn404UsingErrorResponse(String slug) throws Exception {
+        // Kiểm tra: trả 404 cho sự kiện không tồn tại hoặc chưa công khai.
         mvc.perform(get("/api/events/{slug}", slug))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
@@ -74,6 +76,7 @@ class EventDetailApiTests {
 
     @Test
     void completedEventRemainsPublicAndSoldOutShowDoesNotDisappear() throws Exception {
+        // Kiểm tra: giữ thông tin sự kiện đã kết thúc và suất diễn hết vé.
         mvc.perform(get("/api/events/concert-da-ket-thuc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
@@ -87,6 +90,7 @@ class EventDetailApiTests {
 
     @Test
     void onlyCancelledShowsProduceAnEmptyShowList() throws Exception {
+        // Kiểm tra: loại suất diễn đã hủy khỏi danh sách.
         mvc.perform(get("/api/events/san-khau-cuoi-tuan"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.shows").isEmpty());
@@ -95,6 +99,7 @@ class EventDetailApiTests {
     @Test
     @Transactional
     void publishedEventCanHaveNoShowsImagesOrOrganizerAvatar() throws Exception {
+        // Kiểm tra: hiển thị được sự kiện thiếu suất diễn, ảnh hoặc avatar.
         jdbc.update("UPDATE events SET status = 'PUBLISHED' WHERE event_id = 4");
         mvc.perform(get("/api/events/su-kien-dang-soan"))
                 .andExpect(status().isOk())
@@ -107,6 +112,7 @@ class EventDetailApiTests {
 
     @Test
     void loadsDetailsWithThreeStatementsRegardlessOfShowOrTicketCount() {
+        // Kiểm tra: giữ số truy vấn ổn định khi tăng số suất diễn và loại vé.
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         boolean wasEnabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
@@ -124,6 +130,7 @@ class EventDetailApiTests {
 
     @Test
     void showcaseIncludesImagesSeatMapOrganizerAndTicketsForBothVenues() throws Exception {
+        // Kiểm tra: trả đầy đủ nội dung và loại vé ở từng địa điểm.
         mvc.perform(get("/api/events/sac-mau-am-nhac-2026"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.description.id").value(20))
@@ -140,6 +147,7 @@ class EventDetailApiTests {
     @Test
     @Transactional
     void introductionImageCannotBeAssignedToTwoEvents() {
+        // Kiểm tra: không dùng chung ảnh giới thiệu cho hai sự kiện.
         Long imageId = jdbc.queryForObject("SELECT description_image_id FROM events WHERE event_id = 1", Long.class);
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update("UPDATE events SET description_image_id = ? WHERE event_id = 2", imageId));
