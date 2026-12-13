@@ -1,0 +1,166 @@
+{
+  "description": "Core executable BE logic. Inner classes and lambdas are included; shared source lines are counted once. Coverage is report-only.",
+  "modules": {
+    "1_auth": {
+      "classes": [
+        "nhom03.natfuticket.controller.AdminUserController",
+        "nhom03.natfuticket.controller.AuthController",
+        "nhom03.natfuticket.security.AdminWebConfiguration",
+        "nhom03.natfuticket.security.CustomerUserDetails",
+        "nhom03.natfuticket.security.CustomerUserDetailsService",
+        "nhom03.natfuticket.security.JwtAuthenticationFilter",
+        "nhom03.natfuticket.security.JwtService",
+        "nhom03.natfuticket.security.PlatformMaintenanceFilter",
+        "nhom03.natfuticket.security.SecurityConfig",
+        "nhom03.natfuticket.service.impl.AdminAuditServiceImpl",
+        "nhom03.natfuticket.service.impl.AdminUserServiceImpl",
+        "nhom03.natfuticket.service.impl.AuthServiceImpl",
+        "nhom03.natfuticket.service.impl.CookieServiceImpl",
+        "nhom03.natfuticket.service.impl.OtpServiceImpl"
+      ],
+      "methods": {}
+    },
+    "2_events": {
+      "classes": [
+        "nhom03.natfuticket.controller.AdminEventController",
+        "nhom03.natfuticket.controller.ImageController",
+        "nhom03.natfuticket.service.impl.AdminEventServiceImpl"
+      ],
+      "methods": {
+        "nhom03.natfuticket.controller.EventController": [
+          "create",
+          "currentUserId",
+          "update"
+        ],
+        "nhom03.natfuticket.controller.OrganizerEventController": [
+          "createStaff",
+          "currentUserId",
+          "deactivateStaff",
+          "getEventStaff",
+          "getTicketQuantities",
+          "getTicketSalesStatuses",
+          "listMyEvents",
+          "resetStaffPassword"
+        ],
+        "nhom03.natfuticket.dto.request.CreateEventRequest$ZoneRequest": [
+          "isValidShape"
+        ],
+        "nhom03.natfuticket.service.impl.EventServiceImpl": [
+          "<clinit>",
+          "applyVenue",
+          "blankToNull",
+          "buildVenue",
+          "createEvent",
+          "createStaff",
+          "deactivateStaff",
+          "getEventStaff",
+          "getOrganizerEvents",
+          "getTicketQuantities",
+          "getTicketSalesStatuses",
+          "inferCapacity",
+          "isBlank",
+          "resetStaffPassword",
+          "resolveTicketSalesStatus",
+          "saveImage",
+          "saveShowsAndTickets",
+          "saveWithUniqueSlug",
+          "updateEvent",
+          "validateForSubmit",
+          "validateShowTimes"
+        ]
+      }
+    },
+    "3_discovery": {
+      "classes": [
+        "nhom03.natfuticket.controller.CategoryController",
+        "nhom03.natfuticket.service.impl.CategoryServiceImpl",
+        "nhom03.natfuticket.service.impl.EventDetailServiceImpl",
+        "nhom03.natfuticket.service.impl.EventSearchServiceImpl"
+      ],
+      "methods": {
+        "nhom03.natfuticket.controller.EventController": [
+          "getDetail",
+          "search"
+        ]
+      }
+    },
+    "4_booking": {
+      "classes": [
+        "nhom03.natfuticket.controller.AdminSettingsController",
+        "nhom03.natfuticket.controller.BookingController",
+        "nhom03.natfuticket.controller.PlatformConfigController",
+        "nhom03.natfuticket.job.BookingExpirationJob",
+        "nhom03.natfuticket.service.impl.BookingExpirationServiceImpl",
+        "nhom03.natfuticket.service.impl.BookingServiceImpl",
+        "nhom03.natfuticket.service.impl.SystemSettingsServiceImpl",
+        "nhom03.natfuticket.service.impl.TicketReservationServiceImpl"
+      ],
+      "methods": {
+        "nhom03.natfuticket.controller.OrganizerEventController": [
+          "getEventBookingDetail",
+          "getEventBookings"
+        ],
+        "nhom03.natfuticket.service.impl.EventServiceImpl": [
+          "getEventBookingDetail",
+          "getEventBookings"
+        ]
+      }
+    },
+    "5_payments": {
+      "classes": [
+        "nhom03.natfuticket.controller.AdminTransactionController",
+        "nhom03.natfuticket.controller.PaymentController",
+        "nhom03.natfuticket.controller.SePayWebhookController",
+        "nhom03.natfuticket.service.PaymentGatewaySelector",
+        "nhom03.natfuticket.service.impl.AdminTransactionServiceImpl",
+        "nhom03.natfuticket.service.impl.PaymentConfirmationServiceImpl",
+        "nhom03.natfuticket.service.impl.PaymentServiceImpl",
+        "nhom03.natfuticket.service.impl.RefundServiceImpl",
+        "nhom03.natfuticket.service.impl.SePayPaymentGateway",
+        "nhom03.natfuticket.service.impl.SePaySandboxServiceImpl"
+      ],
+      "methods": {}
+    },
+    "6_tickets": {
+      "classes": [
+        "nhom03.natfuticket.controller.TicketController",
+        "nhom03.natfuticket.service.impl.TicketQrServiceImpl",
+        "nhom03.natfuticket.service.impl.TicketServiceImpl"
+      ],
+      "methods": {}
+    },
+    "7_checkin": {
+      "classes": [
+        "nhom03.natfuticket.controller.CheckInController",
+        "nhom03.natfuticket.service.impl.CheckInServiceImpl"
+      ],
+      "methods": {
+        "nhom03.natfuticket.controller.OrganizerEventController": [
+          "getCheckInProgress"
+        ],
+        "nhom03.natfuticket.service.impl.EventServiceImpl": [
+          "getCheckInProgress"
+        ]
+      }
+    },
+    "8_cancellation": {
+      "classes": [
+        "nhom03.natfuticket.service.impl.EventRefundServiceImpl",
+        "nhom03.natfuticket.service.impl.RefundCompletionServiceImpl",
+        "nhom03.natfuticket.service.impl.RefundDispatchService",
+        "nhom03.natfuticket.service.impl.RefundReconciliationJob"
+      ],
+      "methods": {
+        "nhom03.natfuticket.controller.EventController": [
+          "cancel"
+        ],
+        "nhom03.natfuticket.controller.OrganizerEventController": [
+          "cancelEvent"
+        ],
+        "nhom03.natfuticket.service.impl.EventServiceImpl": [
+          "cancelEvent"
+        ]
+      }
+    }
+  }
+}
