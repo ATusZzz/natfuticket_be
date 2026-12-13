@@ -1,0 +1,5 @@
+# Historical refund reference in a review document; not an authentication key.
+f50ffe6e4c30853cee5cc5b00ef76cfa1cbe9061:REVIEW_THANH_TOAN_PHAT_HANH_VE.md:generic-api-key:139
+# Two expired JWT fixtures in the historical test SQL, not signing secrets.
+5a8b3b16c2fef51964326340f2060ebd4cf0d5d5:database/natfuticket_test.sql:jwt:365
+5a8b3b16c2fef51964326340f2060ebd4cf0d5d5:database/natfuticket_test.sql:jwt:366

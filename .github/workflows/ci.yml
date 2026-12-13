@@ -1,0 +1,198 @@
+name: Backend CI
+'on':
+  pull_request:
+    branches:
+      - develop
+      - main
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch: null
+permissions:
+  contents: read
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  secret-scan:
+    name: BE secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Gitleaks CLI
+        run: |-
+          curl --fail --silent --show-error --location --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan Git history (redacted)
+        run: '"$RUNNER_TEMP/gitleaks" git . --log-opts="--all" --redact --no-banner --report-format json --report-path "$RUNNER_TEMP/gitleaks.json"'
+      - name: Upload redacted secret scan
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: be-secret-scan
+          path: ${{ runner.temp }}/gitleaks.json
+          retention-days: 14
+  static-analysis:
+    name: BE static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile and analyze all production classes
+        run: bash mvnw -B -ntp -Pci -DskipTests compile spotbugs:spotbugs
+      - name: Report all findings and reject high-priority issues
+        run: |-
+          python3 - <<'PY'
+          from collections import Counter
+          import os
+          import xml.etree.ElementTree as ET
+          bugs = ET.parse('target/spotbugsXml.xml').getroot().findall('BugInstance')
+          counts = Counter(bug.get('priority') for bug in bugs)
+          message = f"SpotBugs findings: high={counts['1']}, medium={counts['2']}, low={counts['3']}"
+          print(message)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(message + '\n')
+          assert counts['1'] == 0, 'High-priority SpotBugs findings require review; see artifact'
+          PY
+      - name: Upload full static analysis report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: backend-static-analysis
+          path: target/spotbugsXml.xml
+          retention-days: 14
+  test-build:
+    name: BE tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: natfu_verify
+          POSTGRES_DB: natfu_ticket_dev_nwte
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - '55439:5432'
+          - '55449:5432'
+        options: '--health-cmd "pg_isready -U natfu_verify -d natfu_ticket_dev_nwte" --health-interval 5s --health-timeout 5s --health-retries 15'
+    env:
+      TZ: Asia/Ho_Chi_Minh
+      SPRING_CONFIG_IMPORT: ''
+      DB_URL: jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte
+      DB_USERNAME: natfu_verify
+      DB_PASSWORD: ''
+      CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+      CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+      CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+      MAIL_USERNAME: test@example.invalid
+      MAIL_PASSWORD: ci-test-only
+      SPRING_MAIL_HOST: 127.0.0.1
+      SPRING_MAIL_PORT: '1'
+      REDIS_URL: redis://127.0.0.1:1
+      JWT_ACCESS_SECRET: ci-test-only-access-key-at-least-32-bytes
+      JWT_REFRESH_SECRET: ci-test-only-refresh-key-at-least-32-bytes
+      SEPAY_API_BASE_URL: https://userapi-sandbox.sepay.vn/v2
+      SEPAY_API_TOKEN: ci-invalid-token
+      SEPAY_WEBHOOK_SECRET: ci-test-only-webhook-secret
+      SEPAY_BANK_ACCOUNT_ID: ci-merchant
+      SEPAY_ACCOUNT_NUMBER: '0000000001'
+      SEPAY_BANK_NAME: TestBank
+      SEPAY_ACCOUNT_NAME: CI MERCHANT
+      SEPAY_PAYMENT_CODE_PREFIX: NATFU
+      SEPAY_DEMO_BUYER_BANK_ACCOUNT_ID: ci-buyer
+      SEPAY_DEMO_BUYER_ACCOUNT_NUMBER: '0000000002'
+      FRONTEND_URL: http://127.0.0.1:5180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Generate disposable QR signing key for tests
+        run: |-
+          python3 - <<'PY'
+          import base64, os, secrets
+          key = base64.b64encode(secrets.token_bytes(32)).decode()
+          print('::add-mask::' + key)
+          with open(os.environ['GITHUB_ENV'], 'a') as handle:
+              handle.write('TICKET_QR_SECRET=' + key + '\n')
+          PY
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Check Cloudinary configuration
+        run: |
+          for key in CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing repository secret: $key"
+              exit 1
+            fi
+          done
+      - name: Seed isolated test databases
+        run: |-
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client
+          psql -h 127.0.0.1 -p 55439 -U natfu_verify -d natfu_ticket_dev_nwte -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+          createdb -h 127.0.0.1 -p 55449 -U natfu_verify natfu_verify_db
+          psql -h 127.0.0.1 -p 55449 -U natfu_verify -d natfu_verify_db -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+
+          psql -h 127.0.0.1 -p 55449 -U natfu_verify -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE zone_test LOGIN; GRANT USAGE, CREATE ON SCHEMA public TO zone_test;"
+          psql -h 127.0.0.1 -p 55449 -U zone_test -d postgres -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+      - name: Run all tests, build and generate coverage
+        run: bash mvnw -B -ntp -Pci -Dnatfu.test.database=true -Dnatfu.test.organizerbookings=true -Dnatfu.test.zonemap=true clean verify
+      - name: Generate available JaCoCo reports
+        if: always()
+        run: bash mvnw -B -ntp -Pci jacoco:report
+      - name: Export whole-BE and core-module coverage (report only)
+        if: always()
+        run: python3 .github/scripts/report_coverage.py
+      - name: Check test report contains no skipped tests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import xml.etree.ElementTree as ET
+          reports = list(Path('target/surefire-reports').glob('TEST-*.xml'))
+          assert reports, 'No test reports generated'
+          totals = dict.fromkeys(('tests', 'failures', 'errors', 'skipped'), 0)
+          for report in reports:
+              suite = ET.parse(report).getroot()
+              for key in totals:
+                  totals[key] += int(suite.get(key, 0))
+          print(totals)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(f"Backend test results: {totals}\n")
+          assert totals['tests'] > 0
+          assert not any(totals[key] for key in ('failures', 'errors', 'skipped')), totals
+          PY
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: backend-test-reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+            target/ci-reports/
+          retention-days: 14
+      - name: Upload application package
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: backend-package
+          path: target/natfuticket-0.0.1-SNAPSHOT.jar
+          retention-days: 14
