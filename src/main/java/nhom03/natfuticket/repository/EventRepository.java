@@ -133,7 +133,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                    v.venueId AS venueId, v.name AS venueName, v.address AS address,
                    v.city AS city, v.latitude AS latitude, v.longitude AS longitude,
                    t.ticketTypeId AS ticketTypeId, t.name AS ticketName,
-                   t.description AS ticketDescription, t.price AS price,
+                   t.description AS ticketDescription, t.price AS price, t.colorCode AS colorCode,
                    t.totalQuantity AS totalQuantity, t.soldQuantity AS soldQuantity, t.reservedQuantity AS reservedQuantity,
                    t.maxPerOrder AS maxPerOrder, t.saleStartAt AS saleStartAt,
                    t.saleEndAt AS saleEndAt
@@ -147,6 +147,15 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("eventId") Long eventId,
             @Param("cancelledStatus") ShowStatusEnum cancelledStatus
     );
+
+    @Query(value = """
+            SELECT zone_id AS "id", map_image_id AS "mapImageId", ticket_type_id AS "ticketTypeId",
+                   CAST(shape AS text) AS shape
+            FROM map_zones
+            WHERE event_id = :eventId
+            ORDER BY display_order, zone_id
+            """, nativeQuery = true)
+    List<MapZoneRow> findDetailMapZones(@Param("eventId") Long eventId);
 
     @Query("""
             SELECT i.imageId AS id, i.imageUrl AS url, i.type AS type
@@ -207,12 +216,20 @@ public interface EventRepository extends JpaRepository<Event, Long> {
         String getTicketName();
         String getTicketDescription();
         BigDecimal getPrice();
+        String getColorCode();
         Integer getTotalQuantity();
         Integer getSoldQuantity();
         Integer getReservedQuantity();
         Integer getMaxPerOrder();
         Instant getSaleStartAt();
         Instant getSaleEndAt();
+    }
+
+    interface MapZoneRow {
+        Long getId();
+        Long getMapImageId();
+        Long getTicketTypeId();
+        String getShape();
     }
 
     interface ImageRow {

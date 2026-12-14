@@ -3,6 +3,7 @@ package nhom03.natfuticket.dto.response;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.enums.ImageTypeEnum;
 import nhom03.natfuticket.enums.ShowStatusEnum;
+import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -60,7 +61,12 @@ public record EventDetailResponse(
             int remainingQuantity,
             int maxPerOrder,
             Instant saleStartAt,
-            Instant saleEndAt
+            Instant saleEndAt,
+            String colorCode,
+            List<MapZoneInfo> zones
     ) {
+    }
+
+    public record MapZoneInfo(Long id, Long mapImageId, JsonNode shape) {
     }
 }
