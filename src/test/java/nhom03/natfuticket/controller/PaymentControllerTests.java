@@ -23,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 class PaymentControllerTests {
   private final SePaySandboxService sandbox = mock(SePaySandboxService.class);
-  private final EmailService email = mock(EmailService.class);
   private MockMvc mvc;
 
   @BeforeEach
@@ -37,7 +36,7 @@ class PaymentControllerTests {
             new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     mvc =
         MockMvcBuilders.standaloneSetup(
-                new PaymentController(mock(PaymentService.class), sandbox, email))
+                new PaymentController(mock(PaymentService.class), sandbox))
             .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -57,16 +56,13 @@ class PaymentControllerTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("WAITING_CONFIRMATION"));
     verify(sandbox).pay(4L, "BK-TEST");
-    verifyNoInteractions(email);
   }
 
   @Test
-  void resendForwardsActorAndReturnsAcceptedDeliveryMessage() throws Exception {
-    // Kiểm tra: gửi lại email truyền đúng chủ đơn và trả thông báo đang gửi.
+  void resendConfirmationEmailEndpointIsRetired() throws Exception {
+    // Kiểm tra: API gửi lại email đã được gỡ.
     mvc.perform(post("/api/bookings/BK-TEST/resend-confirmation-email"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.message").value("Đang gửi email xác nhận."));
-    verify(email).resendConfirmationEmail(4L, "BK-TEST");
+        .andExpect(status().isNotFound());
     verifyNoInteractions(sandbox);
   }
 

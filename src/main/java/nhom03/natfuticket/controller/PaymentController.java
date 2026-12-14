@@ -5,13 +5,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import nhom03.natfuticket.dto.request.PaymentHistoryRequest;
-import nhom03.natfuticket.dto.response.MessageResponse;
 import nhom03.natfuticket.dto.response.PaymentDetailResponse;
 import nhom03.natfuticket.dto.response.PaymentHistoryResponse;
 import nhom03.natfuticket.dto.response.PaymentInfoResponse;
 import nhom03.natfuticket.dto.response.SandboxPaymentResponse;
 import nhom03.natfuticket.security.CustomerUserDetails;
-import nhom03.natfuticket.service.EmailService;
 import nhom03.natfuticket.service.PaymentService;
 import nhom03.natfuticket.service.SePaySandboxService;
 
@@ -29,7 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
     private final PaymentService payments;
     private final SePaySandboxService sandbox;
-    private final EmailService email;
 
     @GetMapping("/api/bookings/{code}/payment")
     public ResponseEntity<PaymentInfoResponse> getPaymentInfo(
@@ -62,10 +59,4 @@ public class PaymentController {
                 .body(payments.getMyTransaction(actor.getAccount().getAccountId(), code));
     }
 
-    @PostMapping("/api/bookings/{code}/resend-confirmation-email")
-    public MessageResponse resendConfirmationEmail(
-            @AuthenticationPrincipal CustomerUserDetails actor, @PathVariable String code) {
-        email.resendConfirmationEmail(actor.getAccount().getAccountId(), code);
-        return new MessageResponse("Đang gửi email xác nhận.");
-    }
 }

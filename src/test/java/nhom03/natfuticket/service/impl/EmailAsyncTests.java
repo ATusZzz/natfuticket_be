@@ -73,15 +73,14 @@ class EmailAsyncTests {
     }
 
     @Bean
-    EmailService emailService(BookingRepository bookings, ThreadPoolTaskExecutor executor) {
+    EmailService emailService(BookingRepository bookings) {
       return new EmailServiceImpl(
           mock(JavaMailSender.class),
           bookings,
           mock(PaymentRepository.class),
           mock(PaymentReceiptRepository.class),
           mock(PDFService.class),
-          mock(SePayConfig.class),
-          executor);
+          mock(SePayConfig.class));
     }
   }
 }

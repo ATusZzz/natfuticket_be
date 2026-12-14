@@ -13,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.config.SePayConfig;
 import nhom03.natfuticket.dto.ReceiptData;
 import nhom03.natfuticket.entity.Payment;
-import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.BookingRepository;
 import nhom03.natfuticket.repository.PaymentRepository;
 import nhom03.natfuticket.repository.PaymentReceiptRepository;
@@ -22,7 +21,6 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.util.HtmlUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -45,37 +43,11 @@ public class EmailServiceImpl implements EmailService {
     private final PaymentReceiptRepository paymentReceipts;
     private final PDFService pdfService;
     private final SePayConfig sePayConfig;
-    private final ThreadPoolTaskExecutor mailExecutor;
 
     @Override
     @Async("mailExecutor")
     public void sendPaymentConfirmationAsync(long bookingId) {
         if (bookings.claimEmail(bookingId) == 1) composeAndSend(bookingId);
-    }
-
-    @Override
-    public void resendConfirmationEmail(long accountId, String code) {
-        var b =
-                bookings.findOwnedBooking(accountId, code)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "Không tìm thấy đơn."));
-        if (b.getStatus() != BookingStatusEnum.CONFIRMED)
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Chỉ gửi xác nhận cho đơn đã được cấp vé.");
-        if (bookings.claimEmail(b.getBookingId()) != 1)
-            throw new ResponseStatusException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "Vui lòng chờ ít nhất 60 giây giữa các lần gửi email.");
-        try {
-            mailExecutor.execute(() -> composeAndSend(b.getBookingId()));
-        } catch (Exception ex) {
-            bookings.saveEmailResult(
-                    b.getBookingId(), "FAILED", "EMAIL", "Chưa thể bắt đầu gửi email.");
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Chưa thể gửi email. Vui lòng thử lại sau.");
-        }
     }
 
     private void composeAndSend(long id) {

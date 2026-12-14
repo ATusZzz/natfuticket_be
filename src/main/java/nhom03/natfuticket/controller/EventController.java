@@ -48,7 +48,7 @@ public class EventController {
 
     /** Cập nhật bản nháp (DRAFT) của chính mình; có thể chuyển sang PENDING_REVIEW. */
     @PutMapping("/{eventId}")
-    @PreAuthorize("hasAnyRole('CUSTOMER','ORGANIZER','ADMIN')")
+    @PreAuthorize("hasAnyRole('CUSTOMER','ORGANIZER')")
     public ResponseEntity<CreateEventResponse> update(
             @PathVariable Long eventId,
             @Valid @RequestBody CreateEventRequest request,
@@ -78,7 +78,7 @@ public class EventController {
 
     /** UC[21] Tạo sự kiện (kèm UC[22] loại vé theo từng suất diễn). */
     @PostMapping
-    @PreAuthorize("hasAnyRole('CUSTOMER','ORGANIZER','ADMIN')")
+    @PreAuthorize("hasAnyRole('CUSTOMER','ORGANIZER')")
     public ResponseEntity<CreateEventResponse> create(
             @Valid @RequestBody CreateEventRequest request,
             Authentication authentication
