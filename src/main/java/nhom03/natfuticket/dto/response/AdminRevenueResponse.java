@@ -16,12 +16,46 @@ public record AdminRevenueResponse(
         long successfulPayments,
         long ticketsSold,
         List<Daily> daily,
-        List<Settlement> settlements) {
+        List<Settlement> settlements,
+        BigDecimal pendingPayout,
+        Comparison comparison,
+        List<PaymentMethod> paymentMethods,
+        List<EventReconciliation> eventReconciliations,
+        List<Period> weekly,
+        List<Period> monthly) {
     public record Daily(
             String day,
             BigDecimal grossAmount,
             BigDecimal refundedBookingAmount,
-            BigDecimal netSales) {}
+            BigDecimal netSales,
+            BigDecimal platformRevenue) {}
+
+    public record Period(
+            String from,
+            String to,
+            BigDecimal grossAmount,
+            BigDecimal refundedBookingAmount,
+            BigDecimal netSales,
+            BigDecimal platformRevenue) {}
+
+    public record Comparison(
+            String previousFrom,
+            String previousTo,
+            BigDecimal netSalesChangePercent,
+            BigDecimal platformRevenueChangePercent) {}
+
+    public record PaymentMethod(String method, BigDecimal netSales, long transactionCount) {}
+
+    public record EventReconciliation(
+            Long eventId,
+            String eventName,
+            String organizerName,
+            long ticketsSold,
+            BigDecimal netGmv,
+            BigDecimal platformRevenue,
+            BigDecimal paidToOrganizer,
+            BigDecimal pendingPayout,
+            String status) {}
 
     public record Settlement(
             Long id,

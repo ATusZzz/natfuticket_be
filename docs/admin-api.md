@@ -58,6 +58,7 @@ Toàn bộ `/api/admin` và `/api/admin/**` yêu cầu `ADMIN`. Service cũng ki
 | GET | `/api/admin/transactions?q=&status=&method=&from=&to=&page=0&size=10` | Tra cứu giao dịch, phân trang |
 | GET | `/api/admin/transactions/{id}` | Chi tiết giao dịch và các dòng đặt vé |
 | GET | `/api/admin/revenue?from=2026-11-01&to=2026-11-30` | Doanh thu và đối soát trong khoảng ngày |
+| GET | `/api/admin/revenue/export?startDate=2026-11-01&endDate=2026-11-30&type=summary_by_event` | Tải báo cáo CSV theo sự kiện hoặc từng giao dịch |
 | GET | `/api/admin/dashboard` | Số tài khoản/sự kiện và thống kê tháng hiện tại |
 
 Phân trang theo dạng hiện có của dự án: `{ items, page, size, total, hasMore }`; page bắt đầu từ 0, size tối đa 50. Lý do thao tác bắt buộc, tối đa 500 ký tự.
@@ -93,7 +94,9 @@ Phần BE hiện chưa có API đặt vé/hoàn tiền hoàn chỉnh. Các tham 
 
 ## Định nghĩa báo cáo doanh thu
 
-Khoảng ngày bao gồm ngày đầu/cuối theo `app.events.time-zone` (mặc định Việt Nam), chuyển thành `[đầu ngày bắt đầu, đầu ngày sau ngày kết thúc)`; tối đa 366 ngày. Bỏ cả from/to dùng tháng hiện tại.
+Cả hai API báo cáo chỉ cho phép Admin đọc. Dùng `from` và `to` hoặc `startDate` và `endDate` theo định dạng `YYYY-MM-DD`. Nếu gửi hai tên cho cùng một mốc, giá trị phải trùng nhau. Bỏ cả hai mốc để lấy tháng hiện tại. Thiếu một mốc, ngày không hợp lệ, đảo thứ tự hoặc chọn quá 366 ngày đều trả HTTP 400 theo `ErrorResponse`.
+
+Khoảng ngày gồm cả ngày đầu và ngày cuối theo `app.events.time-zone` (mặc định Việt Nam). API giữ `from` và `to` theo kỳ đã chọn để tương thích với giao diện hiện có. Số liệu, biểu đồ và CSV chỉ tính đến hết hôm nay. Kỳ hoàn toàn trong tương lai trả tổng bằng 0, các mảng rỗng và CSV chỉ có tiêu đề.
 
 - `grossAmount`: tổng từng Payment `SUCCESS` có `payment_time` trong kỳ; không join dòng vé để tránh nhân doanh thu.
 - `refundedBookingAmount`: phần gross thuộc booking hiện có trạng thái `REFUNDED`. Model chưa có lịch sử hoàn một phần/ngày hoàn riêng, nên đây không phải dòng tiền hoàn theo ngày hoàn thực tế.
@@ -103,7 +106,33 @@ Khoảng ngày bao gồm ngày đầu/cuối theo `app.events.time-zone` (mặc 
 - `paidOutAmount`: net amount của payout `COMPLETED` có `transferred_at` trong kỳ.
 - `settlements`: tối đa 100 hồ sơ đối soát tạo trong kỳ, gồm cả hồ sơ bị từ chối để quản trị viên tra cứu. Tổng chỉ số vẫn truy vấn toàn bộ kỳ.
 
-FE hiển thị định nghĩa mốc thời gian và xuất CSV UTF-8 của toàn bộ dữ liệu theo ngày trong kỳ báo cáo, có xử lý ký tự mở đầu công thức CSV.
+### Chỉ số bổ sung
+
+- `pendingPayout = netSales - recordedPlatformFees - paidOutAmount`. Số dư trong kỳ có thể âm khi tiền chuyển cho Organizer thuộc doanh thu của kỳ trước. Đây là số chênh lệch theo kỳ, không phải số dư lũy kế.
+- `comparison.previousFrom` và `comparison.previousTo` xác định kỳ liền trước có cùng số ngày thực tế. Ví dụ, nếu chọn cả tháng 12 và hôm nay là 14/12, kỳ hiện tại tính 01–14/12 và kỳ trước tính 17–30/11.
+- `comparison.netSalesChangePercent` và `comparison.platformRevenueChangePercent` lần lượt so sánh `netSales` và `recordedPlatformFees`. Công thức là `(hiện tại - kỳ trước) / kỳ trước × 100`, làm tròn hai chữ số thập phân. Mỗi tỷ lệ trả `null` nếu mẫu số bằng 0. Nếu kỳ hoàn toàn trong tương lai, cả bốn trường của `comparison` đều là `null`.
+- `daily[]` giữ khóa `day` và các số tiền cũ, thêm `platformRevenue` theo ngày tạo đối soát. Ngày chỉ có phí vẫn xuất hiện với số tiền bán vé bằng 0. `weekly[]` (thứ Hai đến Chủ nhật) và `monthly[]` dùng hai mốc `from`, `to` giới hạn trong kỳ thực tế. Cả ba mảng chỉ liệt kê mốc có thanh toán thành công hoặc ghi nhận phí. Phí là chỉ số riêng, không cộng vào tổng thanh toán.
+- `paymentMethods[]` trả `method`, `netSales` và `transactionCount`. Giao dịch thành công thuộc đơn đã hoàn được tính vào số giao dịch và đóng góp 0 vào doanh thu ròng.
+- `eventReconciliations[]` gồm các sự kiện có thanh toán thành công trong kỳ, liên kết qua dòng vé của đơn. Mỗi dòng có `eventId`, `eventName`, `organizerName`, `ticketsSold`, `netGmv`, `platformRevenue`, `paidToOrganizer`, `pendingPayout` và `status`. `netGmv` áp dụng cùng công thức với `netSales`. Số vé của mỗi đơn xác nhận chỉ được cộng một lần. Phí và tiền chuyển áp dụng cùng mốc thời gian với KPI. Nếu một sự kiện chỉ có đối soát mà không bán vé trong kỳ, khoản đối soát đó vẫn vào KPI chung nên tổng các dòng sự kiện có thể khác KPI.
+
+Trạng thái báo cáo được suy ra theo thứ tự dưới đây, không ghi lại vào sự kiện hoặc hồ sơ đối soát.
+
+| Điều kiện | `status` |
+|---|---|
+| Sự kiện đã hủy | `CANCELLED` |
+| Số dư trong kỳ âm | `NEGATIVE_BALANCE` |
+| Số dư bằng 0 | `SETTLED` |
+| Số dư dương và sự kiện đã hoàn tất | `PENDING_PAYOUT` |
+| Số dư dương và sự kiện chưa hoàn tất | `WAITING_EVENT_END` |
+
+### Tải CSV
+
+`GET /api/admin/revenue/export` yêu cầu `type`. Giá trị thiếu hoặc không hợp lệ trả HTTP 400. Tệp `text/csv` có BOM UTF-8, tiêu đề tiếng Việt và thời gian theo múi giờ báo cáo. Các ô văn bản được xử lý dấu phẩy, dấu ngoặc kép và ký tự mở đầu công thức Excel.
+
+- `summary_by_event` xuất toàn bộ các dòng `eventReconciliations`.
+- `transaction_details` xuất một dòng cho mỗi thanh toán thành công trong kỳ, gồm mã giao dịch, mã đơn, thời điểm, cổng thanh toán, trạng thái đơn và ba số tiền. Tệp không chứa thông tin liên hệ hoặc nội dung phản hồi từ cổng thanh toán.
+
+Hai tệp trên độc lập với nút xuất CSV theo thời gian đang có ở Frontend.
 
 ## Lỗi và kiểm tra
 

@@ -27,6 +27,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import javax.imageio.ImageIO;
@@ -106,6 +109,7 @@ class AdminApiTests {
                     "/api/admin/banners",
                     "/api/admin/transactions",
                     "/api/admin/revenue",
+                    "/api/admin/revenue/export",
                     "/api/admin/dashboard"
                 }) {
             mvc.perform(get(path))
@@ -624,39 +628,306 @@ class AdminApiTests {
                 time);
     }
 
+    private long reportShow(long eventId) {
+        return jdbc.queryForObject(
+                """
+INSERT INTO shows(event_id,venue_id,show_name,start_time,end_time,status)
+VALUES (?,(SELECT min(venue_id) FROM venues),'Show',now(),now()+interval '1 day','SCHEDULED')
+RETURNING show_id
+""",
+                Long.class,
+                eventId);
+    }
+
+    private void addTicket(long booking, long show, int quantity) {
+        long ticket =
+                jdbc.queryForObject(
+                        """
+INSERT INTO ticket_types(show_id,name,price,total_quantity,sale_start_at,sale_end_at)
+VALUES (?,?,100,100,now(),now()+interval '1 day') RETURNING ticket_type_id
+""",
+                        Long.class,
+                        show,
+                        "Test " + UUID.randomUUID());
+        jdbc.update(
+                """
+                INSERT INTO booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal)
+                VALUES (?,?,?,100,?)
+                """,
+                booking,
+                ticket,
+                quantity,
+                100 * quantity);
+    }
+
     @Test
     void revenueCountsPaymentsOnceAndUsesVietnamDayBoundary() throws Exception {
         long paid = booking("CONFIRMED"), refunded = booking("REFUNDED");
-        payment(paid, "SUCCESS", 100000, "2099-01-01T17:00:00Z");
-        payment(refunded, "SUCCESS", 200000, "2099-01-02T16:59:59Z");
-        payment(paid, "FAILED", 999999, "2099-01-02T10:00:00Z");
-        payment(paid, "SUCCESS", 500, "2099-01-01T16:59:59Z");
-        payment(paid, "SUCCESS", 700, "2099-01-02T17:00:00Z");
-        Integer ticketType =
-                jdbc.queryForObject("SELECT min(ticket_type_id) FROM ticket_types", Integer.class);
-        // Hai loại vé khác nhau vẫn kiểm tra được việc JOIN không nhân đôi doanh thu.
-        Integer secondTicketType = jdbc.queryForObject(
-                "SELECT min(ticket_type_id) FROM ticket_types WHERE ticket_type_id <> ?",
-                Integer.class, ticketType);
-        jdbc.update(
-                "INSERT INTO"
-                        + " booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal)"
-                        + " VALUES (?,?,2,100,200),(?,?,3,100,300)",
-                paid,
-                ticketType,
-                paid,
-                secondTicketType);
+        payment(paid, "SUCCESS", 100000, "2001-01-01T17:00:00Z");
+        payment(refunded, "SUCCESS", 200000, "2001-01-02T16:59:59Z");
+        payment(paid, "FAILED", 999999, "2001-01-02T10:00:00Z");
+        payment(paid, "SUCCESS", 500, "2001-01-01T16:59:59Z");
+        payment(paid, "SUCCESS", 700, "2001-01-02T17:00:00Z");
+        long show = reportShow(event());
+        addTicket(paid, show, 2);
+        addTicket(paid, show, 3);
         mvc.perform(
                         admin(get("/api/admin/revenue"))
-                                .param("from", "2099-01-02")
-                                .param("to", "2099-01-02"))
+                                .param("from", "2001-01-02")
+                                .param("to", "2001-01-02"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.grossAmount").value(300000))
                 .andExpect(jsonPath("$.refundedBookingAmount").value(200000))
                 .andExpect(jsonPath("$.netSales").value(100000))
                 .andExpect(jsonPath("$.successfulPayments").value(2))
                 .andExpect(jsonPath("$.ticketsSold").value(5))
-                .andExpect(jsonPath("$.daily[0].day").value("2099-01-02"));
+                .andExpect(jsonPath("$.daily[0].day").value("2001-01-02"))
+                .andExpect(jsonPath("$.daily[0].platformRevenue").value(0))
+                .andExpect(jsonPath("$.pendingPayout").value(100000))
+                .andExpect(jsonPath("$.comparison.previousFrom").value("2001-01-01"))
+                .andExpect(jsonPath("$.comparison.netSalesChangePercent").value(19900))
+                .andExpect(jsonPath("$.eventReconciliations[0].ticketsSold").value(5))
+                .andExpect(jsonPath("$.eventReconciliations[0].netGmv").value(100000));
+    }
+
+    @Test
+    void revenueRollsUpIndependentDatesAndReconcilesEachBookingOnce() throws Exception {
+        long id = event();
+        jdbc.update("UPDATE events SET status='COMPLETED', title='Hòa nhạc' WHERE event_id=?", id);
+        long show = reportShow(id);
+        long paid = booking("CONFIRMED"), refunded = booking("REFUNDED");
+        addTicket(paid, show, 2);
+        addTicket(paid, show, 3);
+        addTicket(refunded, show, 4);
+        payment(paid, "SUCCESS", 100, "2000-12-31T03:00:00Z");
+        payment(paid, "SUCCESS", 200, "2000-12-31T17:00:00Z");
+        long other = payment(refunded, "SUCCESS", 100, "2001-01-01T11:00:00Z");
+        jdbc.update("UPDATE payments SET payment_method='SEPAY' WHERE payment_id=?", other);
+        payment(paid, "FAILED", 1234, "2001-01-01T11:00:00Z");
+        payment(booking("CONFIRMED"), "SUCCESS", 200, "2000-12-29T11:00:00Z");
+        long previousEvent =
+                jdbc.queryForObject(
+                        """
+INSERT INTO events(organizer_id,category_id,title,slug,status)
+VALUES (?,(SELECT min(category_id) FROM categories),'Previous',?,'COMPLETED')
+RETURNING event_id
+""",
+                        Long.class,
+                        userId,
+                        "previous-" + suffix);
+        jdbc.update(
+                """
+INSERT INTO payouts(event_id,payout_code,total_revenue,platform_fee,net_amount,status,created_at)
+VALUES (?,?,300,30,270,'PROCESSING','2000-12-31T17:00:00Z'),
+       (?,?,200,60,140,'PENDING','2000-12-30T10:00:00Z')
+""",
+                id,
+                "PO-" + suffix,
+                previousEvent,
+                "OLD-" + suffix);
+
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("startDate", "2000-12-31")
+                                .param("endDate", "2001-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value("2000-12-31"))
+                .andExpect(jsonPath("$.to").value("2001-01-01"))
+                .andExpect(jsonPath("$.netSales").value(300))
+                .andExpect(jsonPath("$.pendingPayout").value(270))
+                .andExpect(jsonPath("$.comparison.previousFrom").value("2000-12-29"))
+                .andExpect(jsonPath("$.comparison.previousTo").value("2000-12-30"))
+                .andExpect(jsonPath("$.comparison.netSalesChangePercent").value(50))
+                .andExpect(jsonPath("$.comparison.platformRevenueChangePercent").value(-50))
+                .andExpect(jsonPath("$.paymentMethods.length()").value(2))
+                .andExpect(jsonPath("$.paymentMethods[0].method").value("SEPAY"))
+                .andExpect(jsonPath("$.paymentMethods[0].netSales").value(0))
+                .andExpect(jsonPath("$.paymentMethods[0].transactionCount").value(1))
+                .andExpect(jsonPath("$.paymentMethods[1].netSales").value(300))
+                .andExpect(jsonPath("$.paymentMethods[1].transactionCount").value(2))
+                .andExpect(jsonPath("$.daily[1].day").value("2001-01-01"))
+                .andExpect(jsonPath("$.daily[1].platformRevenue").value(30))
+                .andExpect(jsonPath("$.weekly.length()").value(2))
+                .andExpect(jsonPath("$.weekly[0].to").value("2000-12-31"))
+                .andExpect(jsonPath("$.weekly[1].from").value("2001-01-01"))
+                .andExpect(jsonPath("$.weekly[1].to").value("2001-01-01"))
+                .andExpect(jsonPath("$.weekly[1].netSales").value(200))
+                .andExpect(jsonPath("$.monthly[1].platformRevenue").value(30))
+                .andExpect(jsonPath("$.eventReconciliations.length()").value(1))
+                .andExpect(jsonPath("$.eventReconciliations[0].eventId").value(id))
+                .andExpect(jsonPath("$.eventReconciliations[0].eventName").value("Hòa nhạc"))
+                .andExpect(
+                        jsonPath("$.eventReconciliations[0].organizerName")
+                                .value("Admin Test Customer"))
+                .andExpect(jsonPath("$.eventReconciliations[0].ticketsSold").value(5))
+                .andExpect(jsonPath("$.eventReconciliations[0].netGmv").value(300))
+                .andExpect(jsonPath("$.eventReconciliations[0].platformRevenue").value(30))
+                .andExpect(jsonPath("$.eventReconciliations[0].paidToOrganizer").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[0].pendingPayout").value(270))
+                .andExpect(jsonPath("$.eventReconciliations[0].status").value("PENDING_PAYOUT"));
+
+        jdbc.update(
+                "UPDATE payouts SET status='COMPLETED',transferred_at='2001-01-01T10:00:00Z' WHERE"
+                    + " event_id=?",
+                id);
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("from", "2000-12-31")
+                                .param("to", "2001-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingPayout").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[0].paidToOrganizer").value(270))
+                .andExpect(jsonPath("$.eventReconciliations[0].status").value("SETTLED"));
+    }
+
+    @Test
+    void revenueClipsFutureDatesAndHandlesEmptyComparison() throws Exception {
+        var today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        var end = today.plusDays(5);
+        payment(booking("CONFIRMED"), "SUCCESS", 200, end + "T00:00:00Z");
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("startDate", today.toString())
+                                .param("endDate", end.toString()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.comparison.previousFrom").value(today.minusDays(1).toString()))
+                .andExpect(jsonPath("$.comparison.previousTo").value(today.minusDays(1).toString()))
+                .andExpect(jsonPath("$.daily[?(@.day == '" + end + "')]").isEmpty());
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("from", end.toString())
+                                .param("to", end.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.netSales").value(0))
+                .andExpect(jsonPath("$.daily").isEmpty())
+                .andExpect(jsonPath("$.paymentMethods").isEmpty())
+                .andExpect(jsonPath("$.eventReconciliations").isEmpty());
+        mvc.perform(
+                        admin(get("/api/admin/revenue"))
+                                .param("from", "2001-01-01")
+                                .param("to", "2001-01-01"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.comparison.netSalesChangePercent")
+                                .value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(
+                        jsonPath("$.comparison.platformRevenueChangePercent")
+                                .value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void revenueExportsVietnameseCsvForTheSamePeriodWithoutPrivateData() throws Exception {
+        long id = event();
+        jdbc.update(
+                "UPDATE events SET title=?,status='PUBLISHED' WHERE event_id=?",
+                "=Test, \"Vé\"",
+                id);
+        long paid = booking("CONFIRMED");
+        long show = reportShow(id);
+        addTicket(paid, show, 2);
+        addTicket(paid, show, 3);
+        long tx = payment(paid, "SUCCESS", 125000, "2001-01-01T17:00:00Z");
+        jdbc.update(
+                "UPDATE payments SET gateway_response='private-payload' WHERE payment_id=?", tx);
+        payment(paid, "FAILED", 600000, "2001-01-02T06:00:00Z");
+        payment(paid, "SUCCESS", 700000, "2001-01-02T17:00:00Z");
+        for (String type : new String[] {"summary_by_event", "transaction_details"}) {
+            var response =
+                    mvc.perform(
+                                    admin(get("/api/admin/revenue/export"))
+                                            .param("type", type)
+                                            .param("startDate", "2001-01-02")
+                                            .param("endDate", "2001-01-02"))
+                            .andExpect(status().isOk())
+                            .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                            .andExpect(
+                                    header().string(
+                                                    "Content-Disposition",
+                                                    org.hamcrest.Matchers.containsString(
+                                                            type + ".csv")))
+                            .andReturn()
+                            .getResponse();
+            String csv = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
+            assertTrue(csv.startsWith("\uFEFF\"Mã "));
+            assertEquals(2, csv.lines().count());
+            assertTrue(csv.contains("125000.00"));
+            assertFalse(csv.contains("private-payload"));
+            assertFalse(csv.contains(customerEmail));
+            if (type.equals("summary_by_event")) {
+                assertTrue(csv.contains("\"'=Test, \"\"Vé\"\"\""));
+                assertTrue(csv.contains("WAITING_EVENT_END"));
+            } else {
+                assertTrue(csv.contains("2001-01-02 00:00:00"));
+                assertTrue(csv.contains("VNPAY"));
+            }
+        }
+    }
+
+    @Test
+    void revenueRejectsConflictingDatesAndInvalidExportsWithErrorResponse() throws Exception {
+        mvc.perform(admin(get("/api/admin/revenue/export")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.type").exists());
+        mvc.perform(
+                        admin(get("/api/admin/revenue/export"))
+                                .param("type", "transaction_details")
+                                .param("startDate", "2000-02-30")
+                                .param("endDate", "2000-03-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        for (String path : new String[] {"/api/admin/revenue", "/api/admin/revenue/export"}) {
+            mvc.perform(
+                            admin(get(path))
+                                    .param("from", "2001-01-01")
+                                    .param("startDate", "2001-01-02")
+                                    .param("endDate", "2001-01-03")
+                                    .param("type", "summary_by_event"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.path").value(path))
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+        for (String type : new String[] {"invalid", ""}) {
+            mvc.perform(admin(get("/api/admin/revenue/export")).param("type", type))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.validationErrors.type").exists());
+        }
+    }
+
+    @Test
+    void revenueUsesTransferDateAndKeepsNegativeEventBalanceAcrossLeapDay() throws Exception {
+        long id = event();
+        jdbc.update("UPDATE events SET status='COMPLETED' WHERE event_id=?", id);
+        long order = booking("CONFIRMED");
+        addTicket(order, reportShow(id), 1);
+        payment(order, "SUCCESS", 40, "2000-02-28T14:00:00Z");
+        payment(order, "SUCCESS", 60, "2000-02-29T14:00:00Z");
+        jdbc.update(
+                """
+INSERT INTO payouts(event_id,payout_code,total_revenue,platform_fee,net_amount,status,created_at,transferred_at)
+VALUES (?,?,200,20,180,'COMPLETED','2000-02-01T10:00:00Z','2000-02-29T12:00:00Z')
+""",
+                id,
+                "PO-" + suffix);
+        var request =
+                admin(get("/api/admin/revenue"))
+                        .param("from", "2000-02-28")
+                        .param("to", "2000-02-29");
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weekly.length()").value(1))
+                .andExpect(jsonPath("$.weekly[0].netSales").value(100))
+                .andExpect(jsonPath("$.monthly[0].to").value("2000-02-29"))
+                .andExpect(jsonPath("$.monthly[0].netSales").value(100))
+                .andExpect(jsonPath("$.eventReconciliations[0].platformRevenue").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[0].paidToOrganizer").value(180))
+                .andExpect(jsonPath("$.eventReconciliations[0].pendingPayout").value(-80))
+                .andExpect(jsonPath("$.eventReconciliations[0].status").value("NEGATIVE_BALANCE"));
+        jdbc.update("UPDATE events SET status='CANCELLED' WHERE event_id=?", id);
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eventReconciliations[0].status").value("CANCELLED"));
     }
 
     @Test
@@ -721,21 +992,26 @@ class AdminApiTests {
             jdbc.update(
                     "INSERT INTO"
                         + " payouts(event_id,payout_code,total_revenue,platform_fee,net_amount,status,created_at,transferred_at)"
-                        + " VALUES (?,?,1000,?,?,?,CAST(? AS timestamptz),'2099-01-02T15:00:00Z')",
+                        + " VALUES (?,?,1000,?,?,?,CAST(? AS timestamptz),'2001-01-02T15:00:00Z')",
                     eventId,
                     "PO-" + UUID.randomUUID(),
                     (i + 1) * 10,
                     1000 - (i + 1) * 10,
                     status,
-                    i == 3 ? "2098-12-01T00:00:00Z" : "2099-01-01T17:00:00Z");
+                    i == 3 ? "2000-12-01T00:00:00Z" : "2001-01-01T17:00:00Z");
         }
         mvc.perform(
                         admin(get("/api/admin/revenue"))
-                                .param("from", "2099-01-02")
-                                .param("to", "2099-01-02"))
+                                .param("from", "2001-01-02")
+                                .param("to", "2001-01-02"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recordedPlatformFees").value(30))
                 .andExpect(jsonPath("$.paidOutAmount").value(1950))
+                .andExpect(jsonPath("$.pendingPayout").value(-1980))
+                .andExpect(jsonPath("$.daily[0].grossAmount").value(0))
+                .andExpect(jsonPath("$.daily[0].platformRevenue").value(30))
+                .andExpect(jsonPath("$.weekly[0].platformRevenue").value(30))
+                .andExpect(jsonPath("$.monthly[0].platformRevenue").value(30))
                 .andExpect(jsonPath("$.settlements.length()").value(3));
     }
 
