@@ -8,6 +8,7 @@ import nhom03.natfuticket.dto.response.AdminPageResponse;
 import nhom03.natfuticket.dto.response.PublicBannerResponse;
 import nhom03.natfuticket.entity.Banner;
 import nhom03.natfuticket.repository.BannerRepository;
+import nhom03.natfuticket.repository.HeroBannerRepository;
 import nhom03.natfuticket.service.AdminAuditService;
 import nhom03.natfuticket.service.BannerService;
 
@@ -37,13 +38,13 @@ public class BannerServiceImpl implements BannerService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phân trang không hợp lệ.");
         return AdminPageResponse.from(
                 repository
-                        .findAll(PageRequest.of(page, size, Sort.by("sortOrder", "id")))
+                        .findManualBanners(HeroBannerRepository.LINK_PREFIX, PageRequest.of(page, size, Sort.by("sortOrder", "id")))
                         .map(this::response));
     }
 
     @Override
     public List<PublicBannerResponse> active() {
-        return repository.findActive(Instant.now(), PageRequest.of(0, 20)).stream()
+        return repository.findActive(Instant.now(), HeroBannerRepository.LINK_PREFIX, PageRequest.of(0, 20)).stream()
                 .map(
                         b ->
                                 new PublicBannerResponse(
@@ -112,6 +113,8 @@ public class BannerServiceImpl implements BannerService {
                                 () ->
                                         new ResponseStatusException(
                                                 HttpStatus.NOT_FOUND, "Không tìm thấy banner."));
+        if (banner.getTargetUrl().startsWith(HeroBannerRepository.LINK_PREFIX))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hãy cập nhật sự kiện trong mục Hero Slider.");
         if (version == null || !version.equals(banner.getVersion()))
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -120,6 +123,8 @@ public class BannerServiceImpl implements BannerService {
     }
 
     private void apply(Banner banner, AdminBannerRequest request) {
+        if (request.targetUrl().strip().startsWith(HeroBannerRepository.LINK_PREFIX))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Liên kết này dành cho sự kiện trên Hero Slider.");
         validateUrl(request.imageUrl(), true);
         validateUrl(request.targetUrl(), false);
         if (request.startsAt() != null

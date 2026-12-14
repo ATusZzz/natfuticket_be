@@ -1,6 +1,12 @@
 package nhom03.natfuticket.controller;
 
 import jakarta.validation.Valid;
+import java.util.List;
+import nhom03.natfuticket.dto.request.HeroOrderRequest;
+import nhom03.natfuticket.dto.request.HeroSelectionRequest;
+import nhom03.natfuticket.dto.response.HeroEventResponse;
+import nhom03.natfuticket.dto.response.HeroSelectionResponse;
+import nhom03.natfuticket.service.HeroBannerService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -20,6 +26,41 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AdminBannerController {
     private final BannerService service;
+
+    private final HeroBannerService hero;
+
+    @GetMapping("/events")
+    public AdminPageResponse<HeroEventResponse> upcoming(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return hero.upcoming(q, page, size);
+    }
+
+    @GetMapping("/selection")
+    public List<HeroSelectionResponse> selected() {
+        return hero.selected();
+    }
+
+    @PostMapping("/selection")
+    public ResponseEntity<Void> select(@Valid @RequestBody HeroSelectionRequest request,
+            @AuthenticationPrincipal CustomerUserDetails actor) {
+        hero.select(request.eventId(), actor.getAccount().getAccountId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/selection/order")
+    public ResponseEntity<Void> reorder(@Valid @RequestBody HeroOrderRequest request,
+            @AuthenticationPrincipal CustomerUserDetails actor) {
+        hero.reorder(request, actor.getAccount().getAccountId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/selection/{bannerId}")
+    public ResponseEntity<Void> remove(@PathVariable long bannerId,
+            @AuthenticationPrincipal CustomerUserDetails actor) {
+        hero.remove(bannerId, actor.getAccount().getAccountId());
+        return ResponseEntity.noContent().build();
+    }
 
     @GetMapping
     public ResponseEntity<AdminPageResponse<AdminBannerResponse>> list(

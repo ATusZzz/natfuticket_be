@@ -68,7 +68,11 @@ Cấu hình gồm `version`, `ticketHoldMinutes` (5–60), `maxTicketsPerOrder` 
 
 ## API công khai và tích hợp
 
-- `GET /api/banners`: tối đa 20 banner đã bật, đến lịch và chưa hết hạn; sắp theo `sortOrder` rồi id. FE dùng chúng cho banner trang chủ; khi rỗng hoặc API chưa sẵn sàng, FE giữ banner mặc định hiện có.
+- `GET /api/banners` trả banner nhập thủ công theo lịch và thứ tự đã cấu hình.
+- Hero Slider gọi `GET /api/banners?source=events`. Mỗi slide dùng tên và ảnh bìa lúc chọn. Sự kiện phải còn công khai và có ít nhất một suất SCHEDULED trong tương lai.
+- Khi danh sách lựa chọn không có slide hợp lệ, API trả một sự kiện công khai có ảnh bìa HTTPS và suất sắp tới gần nhất. Cách chọn mặc định chỉ đọc dữ liệu. Nếu database không có sự kiện đủ điều kiện, API trả mảng rỗng.
+- Màn Admin tìm ứng viên qua `GET /api/admin/banners/events?q=&page=0&size=10` và đọc lựa chọn qua `GET /api/admin/banners/selection`. POST vào danh sách với `{ "eventId": 7 }` để chọn. DELETE vào `/selection/{bannerId}` để gỡ. PUT vào `/selection/order` với hai mảng ID banner `previous` và `order` để sắp xếp. Hai đường dẫn cuối cùng thuộc `/api/admin/banners`.
+- Tối đa 20 sự kiện được chọn. Bản ghi trong bảng `banners` dùng liên kết nội bộ chứa `heroEvent` và `slug`. Gỡ sự kiện sẽ tắt bản ghi. Gửi thứ tự cũ sau khi Admin khác thay đổi danh sách trả về 409.
 - `GET /api/banners/images/{filename}`: đọc ảnh đã kiểm tra và lưu bằng UUID. Ảnh được giải mã/ghi lại, chỉ nhận PNG/JPEG tối đa 4096 × 4096; không nhận SVG hoặc dùng tên file do người dùng cung cấp.
 - `GET /api/platform-config`: cấu hình vận hành công khai để các module sử dụng, không chứa khóa/mật khẩu hoặc metadata chỉnh sửa.
 
