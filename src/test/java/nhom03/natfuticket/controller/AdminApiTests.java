@@ -35,7 +35,7 @@ import javax.imageio.ImageIO;
 @EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
 @SpringBootTest(
         properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte",
+            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${natfu.test.pgport:55439}/natfu_ticket_dev_nwte",
             "spring.datasource.username=natfu_verify",
             "spring.datasource.password=",
             "spring.mail.username=test@example.invalid",
@@ -335,6 +335,80 @@ class AdminApiTests {
         mvc.perform(get("/api/events/review-" + suffix)).andExpect(status().isNotFound());
         mvc.perform(admin(get("/api/admin/events/{id}", id)))
                 .andExpect(jsonPath("$.history[0].reason").value("Thiếu giấy tờ"));
+    }
+
+    @Test
+    void heroUsesEventCoverAndHidesCancelledOrExpiredSelections() throws Exception {
+        jdbc.update("UPDATE shows SET status='CANCELLED' WHERE start_time > now()");
+        long id = event();
+        String image = "https://example.test/cover.jpg";
+        jdbc.update("UPDATE events SET status='PUBLISHED', thumbnail_url=? WHERE event_id=?", image, id);
+        String addShow = """
+                INSERT INTO shows (event_id, venue_id, show_name, start_time, end_time, status)
+                VALUES (?, (SELECT min(venue_id) FROM venues), 'Show', now()+interval '1 day',
+                        now()+interval '2 days', 'SCHEDULED')
+                """;
+        jdbc.update(addShow, id);
+        jdbc.update(addShow, id);
+        mvc.perform(get("/api/banners").param("source", "events"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].imageUrl").value(image))
+                .andExpect(jsonPath("$[0].targetUrl").value("/chi-tiet-su-kien?slug=review-" + suffix));
+        mvc.perform(admin(get("/api/admin/banners/selection")))
+                .andExpect(jsonPath("$.length()").value(0));
+        String selection = "/api/admin/banners/selection";
+        String body = "{\"eventId\":" + id + "}";
+        mvc.perform(get("/api/admin/banners/events").cookie(customerCookie)).andExpect(status().isForbidden());
+        mvc.perform(admin(get("/api/admin/banners/events")).param("q", suffix))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].imageUrl").value(image));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(admin(post(selection)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isNoContent());
+        }
+        String selected = mvc.perform(admin(get(selection))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].visible").value(true))
+                .andReturn().getResponse().getContentAsString();
+        long bannerId = mapper.readTree(selected).get(0).get("id").asLong();
+        mvc.perform(get("/api/banners").param("source", "events")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].imageUrl").value(image))
+                .andExpect(jsonPath("$[0].targetUrl").value("/chi-tiet-su-kien?heroEvent=" + id + "&slug=review-" + suffix));
+        jdbc.update("UPDATE shows SET status='CANCELLED' WHERE event_id=?", id);
+        mvc.perform(get("/api/banners").param("source", "events")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(admin(post(selection)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409));
+        mvc.perform(admin(delete(selection + "/" + bannerId)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(admin(get(selection))).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void heroRejectsOverCapacityAndStaleOrdering() throws Exception {
+        long id = event();
+        jdbc.update("UPDATE events SET status='PUBLISHED',thumbnail_url='https://example.test/test.png' WHERE event_id=?", id);
+        jdbc.update("""
+                INSERT INTO shows(event_id,venue_id,show_name,start_time,end_time,status)
+                SELECT ?, min(venue_id), 'Show', now()+interval '1 day', now()+interval '2 days', 'SCHEDULED'
+                FROM venues
+                """, id);
+        jdbc.update("""
+                INSERT INTO banners(title,image_url,target_url,enabled,sort_order)
+                SELECT 'Selected', 'https://example.test/test.png',
+                       '/chi-tiet-su-kien?heroEvent=' || (100000 + n) || '&slug=test', true, n
+                FROM generate_series(1,20) n
+                """);
+        mvc.perform(admin(post("/api/admin/banners/selection")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventId\":" + id + "}"))
+                .andExpect(status().isConflict());
+        var previous = jdbc.queryForList("SELECT banner_id FROM banners WHERE enabled ORDER BY sort_order,banner_id", Long.class);
+        var order = previous.reversed();
+        String body = mapper.writeValueAsString(java.util.Map.of("previous", previous, "order", order));
+        mvc.perform(admin(put("/api/admin/banners/selection/order")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNoContent());
+        mvc.perform(admin(get("/api/admin/banners/selection")))
+                .andExpect(jsonPath("$[0].id").value(order.getFirst().intValue()));
+        mvc.perform(admin(put("/api/admin/banners/selection/order")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
     }
 
     private String banner(long version, String image, String starts, String ends) {
