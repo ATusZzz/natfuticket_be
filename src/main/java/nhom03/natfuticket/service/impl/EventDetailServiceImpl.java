@@ -11,9 +11,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -21,6 +23,7 @@ import java.util.stream.Collectors;
 public class EventDetailServiceImpl implements EventDetailService {
 
     private final EventRepository eventRepository;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional(readOnly = true)
@@ -31,6 +34,14 @@ public class EventDetailServiceImpl implements EventDetailService {
                 HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."
         ));
 
+        var images = eventRepository.findDetailImages(
+                        event.getId(), List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION)
+                )
+                .stream()
+                .map(image -> new EventDetailResponse.ImageInfo(image.getId(), image.getUrl(), image.getType()))
+                .toList();
+        var zonesByTicket = loadMapZones(event.getId(), images);
+
         // Gom vé theo từng suất diễn, giữ thứ tự thời gian từ query.
         var shows = eventRepository.findDetailShows(event.getId(), ShowStatusEnum.CANCELLED)
                 .stream()
@@ -40,7 +51,7 @@ public class EventDetailServiceImpl implements EventDetailService {
                         Collectors.toList()
                 ))
                 .values().stream()
-                .map(this::toShow)
+                .map(rows -> toShow(rows, zonesByTicket))
                 .toList();
 
         var description = event.getDescriptionImageId() == null
@@ -49,15 +60,6 @@ public class EventDetailServiceImpl implements EventDetailService {
                         event.getDescriptionImageId(), event.getDescriptionImageUrl(),
                         event.getDescriptionImageType()
                 );
-
-        var images = eventRepository.findDetailImages(
-                        event.getId(), List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION)
-                )
-                .stream()
-                .map(image -> new EventDetailResponse.ImageInfo(
-                        image.getId(), image.getUrl(), image.getType()
-                ))
-                .toList();
 
         return new EventDetailResponse(
                 event.getId(), event.getSlug(), event.getTitle(), description,
@@ -72,7 +74,26 @@ public class EventDetailServiceImpl implements EventDetailService {
         );
     }
 
-    private EventDetailResponse.ShowInfo toShow(List<EventRepository.ShowTicketRow> rows) {
+    private Map<Long, List<EventDetailResponse.MapZoneInfo>> loadMapZones(
+            Long eventId, List<EventDetailResponse.ImageInfo> images
+    ) {
+        var mapImageIds = images.stream()
+                .filter(image -> image.type() == ImageTypeEnum.SEAT_MAP)
+                .map(EventDetailResponse.ImageInfo::id)
+                .collect(Collectors.toSet());
+        if (mapImageIds.isEmpty()) return Map.of();
+
+        return eventRepository.findDetailMapZones(eventId).stream()
+                .filter(row -> mapImageIds.contains(row.getMapImageId()))
+                .collect(Collectors.groupingBy(EventRepository.MapZoneRow::getTicketTypeId,
+                        Collectors.mapping(row -> new EventDetailResponse.MapZoneInfo(
+                                row.getId(), row.getMapImageId(), objectMapper.readTree(row.getShape())
+                        ), Collectors.toList())));
+    }
+
+    private EventDetailResponse.ShowInfo toShow(
+            List<EventRepository.ShowTicketRow> rows, Map<Long, List<EventDetailResponse.MapZoneInfo>> zonesByTicket
+    ) {
         var show = rows.getFirst();
         var ticketTypes = rows.stream()
                 // LEFT JOIN vẫn trả về suất diễn chưa có loại vé.
@@ -80,7 +101,8 @@ public class EventDetailServiceImpl implements EventDetailService {
                 .map(row -> new EventDetailResponse.TicketTypeInfo(
                         row.getTicketTypeId(), row.getTicketName(), row.getTicketDescription(),
                         row.getPrice(), Math.max(0, row.getTotalQuantity() - row.getSoldQuantity() - (row.getReservedQuantity() == null ? 0 : row.getReservedQuantity())),
-                        row.getMaxPerOrder(), row.getSaleStartAt(), row.getSaleEndAt()
+                        row.getMaxPerOrder(), row.getSaleStartAt(), row.getSaleEndAt(), row.getColorCode(),
+                        zonesByTicket.getOrDefault(row.getTicketTypeId(), List.of())
                 ))
                 .toList();
 

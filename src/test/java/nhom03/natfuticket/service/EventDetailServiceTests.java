@@ -8,6 +8,7 @@ import nhom03.natfuticket.service.impl.EventDetailServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -18,7 +19,7 @@ import static org.mockito.Mockito.*;
 
 class EventDetailServiceTests {
     private final EventRepository repository = mock(EventRepository.class);
-    private final EventDetailService service = new EventDetailServiceImpl(repository);
+    private final EventDetailService service = new EventDetailServiceImpl(repository, new ObjectMapper());
     private final List<EventStatusEnum> statuses = List.of(EventStatusEnum.PUBLISHED, EventStatusEnum.COMPLETED);
 
     @Test
@@ -60,6 +61,41 @@ class EventDetailServiceTests {
         assertEquals(1, response.shows().size());
         assertTrue(response.shows().getFirst().ticketTypes().isEmpty());
         assertNull(response.organizer().avatarUrl());
+    }
+
+    @Test
+    void attachesZonesToTheirTicketAndIgnoresZonesForOtherImages() {
+        // Kiểm tra: mỗi vùng chỉ xuất hiện ở đúng loại vé và ảnh sơ đồ.
+        mockEvent();
+        var image = mock(EventRepository.ImageRow.class);
+        when(image.getId()).thenReturn(8L);
+        when(image.getType()).thenReturn(ImageTypeEnum.SEAT_MAP);
+        when(repository.findDetailImages(1L, List.of(ImageTypeEnum.AVATAR, ImageTypeEnum.INTRODUCTION)))
+                .thenReturn(List.of(image));
+        var vip = ticket(30L, 5L, 100, 20);
+        when(vip.getColorCode()).thenReturn("#A93624");
+        var general = ticket(10L, 7L, 100, 0);
+        var savedZones = List.of(zone(1L, 8L, 5L), zone(2L, 9L, 7L));
+        when(repository.findDetailShows(1L, ShowStatusEnum.CANCELLED))
+                .thenReturn(List.of(vip, general));
+        when(repository.findDetailMapZones(1L)).thenReturn(savedZones);
+
+        var shows = service.getDetail("concert").shows();
+        var mappedTicket = shows.getFirst().ticketTypes().getFirst();
+        assertEquals("#A93624", mappedTicket.colorCode());
+        assertEquals(List.of(1L), mappedTicket.zones().stream().map(zone -> zone.id()).toList());
+        assertEquals(8L, mappedTicket.zones().getFirst().mapImageId());
+        assertEquals(25, mappedTicket.zones().getFirst().shape().path("points").get(0).path("x").asInt());
+        assertTrue(shows.get(1).ticketTypes().getFirst().zones().isEmpty());
+    }
+
+    private EventRepository.MapZoneRow zone(long id, long imageId, long ticketId) {
+        var zone = mock(EventRepository.MapZoneRow.class);
+        when(zone.getId()).thenReturn(id);
+        when(zone.getMapImageId()).thenReturn(imageId);
+        when(zone.getTicketTypeId()).thenReturn(ticketId);
+        when(zone.getShape()).thenReturn("{\"type\":\"polygon\",\"points\":[{\"x\":25,\"y\":15}]}");
+        return zone;
     }
 
     @Test
