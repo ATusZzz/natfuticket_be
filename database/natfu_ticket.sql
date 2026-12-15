@@ -105,7 +105,7 @@ CREATE TABLE images (
     event_id BIGINT REFERENCES events (event_id),
     image_url VARCHAR(1024) NOT NULL,
     image_public_id VARCHAR(255) NOT NULL UNIQUE,
-    type VARCHAR(30) NOT NULL CHECK (type IN ('BANNER', 'POSTER', 'GALLERY', 'SEAT_MAP', 'LOGO', 'AVATAR', 'INTRODUCTION')),
+    type VARCHAR(30) NOT NULL CHECK (type IN ('BANNER', 'POSTER', 'GALLERY', 'SEAT_MAP', 'AVATAR', 'INTRODUCTION')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -327,7 +327,6 @@ INSERT INTO images (image_id, event_id, image_url, image_public_id, type, create
     (2, 1, 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', 'cld-sample-2', 'POSTER', CURRENT_TIMESTAMP - INTERVAL '90 days'),
     (3, 2, 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', 'cld-sample-3', 'GALLERY', CURRENT_TIMESTAMP - INTERVAL '90 days'),
     (4, 1, 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', 'cld-sample-4', 'GALLERY', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (5, 3, 'https://res.cloudinary.com/demo/image/upload/cld-sample-5.jpg', 'cld-sample-5', 'LOGO', CURRENT_TIMESTAMP - INTERVAL '90 days'),
     (6, NULL, 'https://res.cloudinary.com/demo/image/upload/woman.jpg', 'woman', 'AVATAR', CURRENT_TIMESTAMP - INTERVAL '90 days');
 
 UPDATE users SET avatar_image_id = 6 WHERE user_id = 5;

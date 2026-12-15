@@ -49,12 +49,31 @@ class ZoneMapPostgresTest {
     }
 
     private static CreateEventRequest request(String map, List<ZoneRequest> zones, String color) {
+        return request(map, zones, color, null);
+    }
+
+    private static CreateEventRequest request(String map, List<ZoneRequest> zones, String color, String banner) {
         Instant start = Instant.now().plus(30, ChronoUnit.DAYS);
         var ticket = new TicketTypeRequest("Vé thường", null, BigDecimal.valueOf(100000), 100, 8,
                 start.minus(20, ChronoUnit.DAYS), start.minus(1, ChronoUnit.DAYS), color, zones);
-        return new CreateEventRequest("Kiểm thử sơ đồ", 1, null, null, null, map, "DRAFT",
+        return new CreateEventRequest("Kiểm thử sơ đồ", 1, null, null, banner, map, "DRAFT",
                 new VenueRequest("Nhà hát", "Địa chỉ", "Hà Nội", 200),
                 List.of(new ShowRequest("Suất 1", start, start.plus(2, ChronoUnit.HOURS), List.of(ticket))));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void bannerCanBeCreatedReplacedAndRemovedFromDraft() {
+        Long owner = jdbc.queryForObject("SELECT user_id FROM users WHERE account_id=2", Long.class);
+        var created = service.createEvent(request(null, List.of(), null, "https://example.test/banner-a.png"), owner);
+        Long eventId = created.eventId();
+        assertEquals("https://example.test/banner-a.png", jdbc.queryForObject(
+                "SELECT image_url FROM images WHERE event_id=? AND type='BANNER'", String.class, eventId));
+        service.updateEvent(eventId, request(null, List.of(), null, "https://example.test/banner-b.png"), owner);
+        assertEquals("https://example.test/banner-b.png", jdbc.queryForObject(
+                "SELECT image_url FROM images WHERE event_id=? AND type='BANNER'", String.class, eventId));
+        service.updateEvent(eventId, request(null, List.of(), null, null), owner);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM images WHERE event_id=? AND type='BANNER'", Integer.class, eventId));
     }
 
     @Test

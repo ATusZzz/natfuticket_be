@@ -5,7 +5,6 @@ public enum ImageTypeEnum {
     POSTER,
     GALLERY,
     SEAT_MAP,
-    LOGO,
     AVATAR,
     INTRODUCTION
 }

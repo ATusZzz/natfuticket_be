@@ -142,7 +142,7 @@ public class EventServiceImpl implements EventService {
             event = eventRepository.saveAndFlush(event);
         }
         saveImage(event, request.thumbnailUrl(), ImageTypeEnum.POSTER);
-        saveImage(event, request.logoUrl(), ImageTypeEnum.LOGO);
+        saveImage(event, request.bannerUrl(), ImageTypeEnum.BANNER);
         Image seatingMap = saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
 
         saveShowsAndTickets(event, venue, shows, seatingMap);
@@ -220,7 +220,7 @@ public class EventServiceImpl implements EventService {
         event = eventRepository.saveAndFlush(event);
 
         saveImage(event, request.thumbnailUrl(), ImageTypeEnum.POSTER);
-        saveImage(event, request.logoUrl(), ImageTypeEnum.LOGO);
+        saveImage(event, request.bannerUrl(), ImageTypeEnum.BANNER);
         Image seatingMap = saveImage(event, request.seatingMapUrl(), ImageTypeEnum.SEAT_MAP);
         saveShowsAndTickets(event, venue, shows, seatingMap);
 
