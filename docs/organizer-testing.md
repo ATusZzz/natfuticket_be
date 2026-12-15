@@ -13,7 +13,7 @@
 | 25 | Tình trạng và tỷ lệ bán vé | `OrganizerReportingTests` |
 | 26 | Danh sách, lọc, chi tiết đơn | `OrganizerBookingAccessTest`; `OrganizerBookingDatabaseTest` có sẵn (cần fixture PostgreSQL riêng, chưa chạy trong lượt này) |
 | 27 | Doanh thu và phí | `OrganizerReportingTests`, `OrganizerPostgresIntegrationTests` |
-| 28 | Thống kê và khoảng thời gian | `OrganizerReportingTests`, `OrganizerPostgresIntegrationTests`; xem lỗi thống kê ở dưới |
+| 28 | Thống kê và khoảng thời gian | `OrganizerReportingTests`, `OrganizerPostgresIntegrationTests`; kiểm tra thanh toán trùng trong cùng ngày và khác ngày |
 | 29 | Tạo nhân viên | `OrganizerStaffAndCancellationTests`, `OrganizerSecurityApiTests` |
 | 30 | Vô hiệu hóa nhân viên | `OrganizerStaffAndCancellationTests`; bao gồm đặt lại mật khẩu mà giao diện hiện tại hỗ trợ |
 | 31 | Tiến độ check-in | `OrganizerReportingTests`, `OrganizerPostgresIntegrationTests` |
@@ -31,11 +31,11 @@
 - Vé chỉ được check-in một lần; kiểm tra QR đã xác thực và mã tham chiếu, vé không hợp lệ, sai sự kiện/suất diễn, chưa tới ngày và nhân viên chưa được phân công.
 - Hủy chỉ các suất chưa kết thúc hoặc chưa bị hủy; không hủy sự kiện kết thúc/đã hủy hay sự kiện của người khác; lỗi tạo hoàn tiền làm rollback cả trạng thái sự kiện và suất diễn trên PostgreSQL; tác vụ hoàn tiền và email chỉ được chuyển xử lý sau commit.
 
-## Lỗi được xác nhận
+## Lỗi đã sửa
 
-**Thống kê vé bán theo ngày bị đếm trùng nếu một đơn có nhiều payment SUCCESS.** `OrganizerPostgresIntegrationTests.stockRevenueAndCheckInStatisticsUseRealDatabaseRows` tạo một đơn gồm 2 vé và 2 payment SUCCESS. Doanh thu chỉ tính một lần nhưng thống kê theo ngày trả về 4 thay vì 2. Test giữ kỳ vọng 2 và sẽ thất bại khi bật PostgreSQL; lỗi nằm ở truy vấn `OrganizerStatisticsRepository.findDailySales`, hiện join trực tiếp từng payment với chi tiết đơn. Cần thống nhất quy tắc chọn thời gian thanh toán đại diện trước khi sửa truy vấn. Đây là trường hợp dữ liệu có thể lưu theo schema, không khẳng định luồng thanh toán thông thường luôn tạo ra bản ghi trùng.
+**Thống kê vé bán theo ngày bị đếm trùng nếu một đơn có nhiều payment SUCCESS.** `OrganizerPostgresIntegrationTests.stockRevenueAndCheckInStatisticsUseRealDatabaseRows` tạo một đơn gồm 2 vé và 2 payment SUCCESS: trước khi sửa, thống kê theo ngày trả về 4 thay vì 2. Truy vấn `OrganizerStatisticsRepository.findDailySales` hiện tính mỗi đơn một lần theo thời điểm thanh toán thành công đầu tiên, trước khi lọc khoảng ngày. Test bổ sung kiểm tra hai lần thanh toán ở hai ngày khác nhau, đơn nhiều loại vé và giao dịch thất bại.
 
-Kết quả ngày 14/12/2026: nhóm 76 ca unit/API đã chọn (gồm test mới và test có sẵn) đạt 76/76. Khi chạy thêm 3 ca PostgreSQL, tổng cộng 79 ca: 78 đạt, 1 thất bại do lỗi thống kê nói trên. Trong số ca PostgreSQL đạt có kiểm tra rollback hủy sự kiện và tạo/sửa/xóa sơ đồ. Đây là kết quả của các test đã chọn, không phải toàn bộ test của dự án.
+Kết quả ngày 14/12/2026: nhóm 76 ca unit/API đã chọn (gồm test mới và test có sẵn) đạt 76/76; một ca PostgreSQL phát hiện lỗi thống kê. Sau khi sửa, nhóm 18 ca liên quan đến thống kê, đơn hàng và sơ đồ đã đạt trên PostgreSQL riêng. Sau đó bộ test backend mở rộng đạt 493/493 trên PostgreSQL 17 cục bộ; không chạy `CloudinaryConnectionTests` vì test này tải và xóa ảnh trên dịch vụ thật. Kết quả này không thay thế kết quả CI trên PostgreSQL 18.
 
 ## Khác biệt và giới hạn
 
@@ -52,7 +52,7 @@ Từ thư mục `natfuticket`, dùng JDK 21 trở lên và Maven wrapper:
 .\mvnw.cmd "-Dtest=OrganizerEventCreationTests,OrganizerReportingTests,OrganizerBookingAccessTest,OrganizerStaffAndCancellationTests,OrganizerCheckInTests,OrganizerRefundDispatchTests,OrganizerSecurityApiTests,ZoneRequestTest,RefundServiceTests,TicketQrServiceTests,CancellationEmailServiceTest" test
 ```
 
-Các test `OrganizerPostgresIntegrationTests` và `ZoneMapPostgresTest` chỉ chạy khi bật `-Dnatfu.test.zonemap=true`; chúng trỏ cố định đến PostgreSQL tại `127.0.0.1:55449/postgres`, user `zone_test`. Phải tự tạo **database thử nghiệm riêng, trống**, khởi tạo `database/natfu_ticket.sql` vào database đó và tuyệt đối không trỏ vào database đang sử dụng. `ZoneMapPostgresTest` có ghi dữ liệu và không tự rollback toàn bộ; chỉ chạy trên database có thể bỏ. Test PostgreSQL hiện dự kiến thất bại ở ca thống kê nêu trên.
+Các test `OrganizerPostgresIntegrationTests` và `ZoneMapPostgresTest` chỉ chạy khi bật `-Dnatfu.test.zonemap=true`; chúng trỏ cố định đến PostgreSQL tại `127.0.0.1:55449/postgres`, user `zone_test`. Phải tự tạo **database thử nghiệm riêng, trống**, khởi tạo `database/natfu_ticket.sql` vào database đó và tuyệt đối không trỏ vào database đang sử dụng. `ZoneMapPostgresTest` có ghi dữ liệu và không tự rollback toàn bộ; chỉ chạy trên database có thể bỏ.
 
 ```powershell
 .\mvnw.cmd "-Dtest=OrganizerPostgresIntegrationTests,ZoneMapPostgresTest" "-Dnatfu.test.zonemap=true" test

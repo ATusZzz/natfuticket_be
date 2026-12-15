@@ -16,12 +16,15 @@ public interface OrganizerStatisticsRepository extends Repository<Ticket, Long> 
     @Query(value = """
             SELECT to_char(p.payment_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "day",
                    COALESCE(SUM(d.quantity), 0) AS "ticketsSold"
-            FROM payments p JOIN bookings b ON b.booking_id = p.booking_id
-            JOIN booking_details d ON d.booking_id = b.booking_id
+            FROM booking_details d JOIN bookings b ON b.booking_id = d.booking_id
             JOIN ticket_types tt ON tt.ticket_type_id = d.ticket_type_id
             JOIN shows s ON s.show_id = tt.show_id
-            WHERE s.event_id = :eventId AND p.status = 'SUCCESS'
-              AND p.payment_time >= :fromTime AND p.payment_time < :untilTime
+            JOIN LATERAL (
+                SELECT MIN(payment_time) AS payment_time
+                FROM payments
+                WHERE booking_id = b.booking_id AND status = 'SUCCESS'
+            ) p ON p.payment_time >= :fromTime AND p.payment_time < :untilTime
+            WHERE s.event_id = :eventId
             GROUP BY 1, date_trunc('day', p.payment_time AT TIME ZONE 'Asia/Ho_Chi_Minh')
             ORDER BY date_trunc('day', p.payment_time AT TIME ZONE 'Asia/Ho_Chi_Minh')
             """, nativeQuery = true)

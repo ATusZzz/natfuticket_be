@@ -92,6 +92,48 @@ class OrganizerPostgresIntegrationTests {
     }
 
     @Test
+    void repeatedSuccessfulPaymentsCountOnceOnFirstSuccessDayAcrossDateFilters() {
+        String suffix = UUID.randomUUID().toString();
+        long owner = jdbc.queryForObject("SELECT user_id FROM users WHERE account_id=2", Long.class);
+        long event = jdbc.queryForObject("""
+                INSERT INTO events(organizer_id,category_id,title,slug,status)
+                VALUES (?,1,'Daily sales integration',?,'PUBLISHED') RETURNING event_id
+                """, Long.class, owner, "daily-" + suffix);
+        long show = jdbc.queryForObject("""
+                INSERT INTO shows(event_id,venue_id,show_name,start_time,end_time)
+                VALUES (?,1,'Show',clock_timestamp()+interval '10 days',clock_timestamp()+interval '11 days') RETURNING show_id
+                """, Long.class, event);
+        long vip = jdbc.queryForObject("""
+                INSERT INTO ticket_types(show_id,name,price,total_quantity,sold_quantity,max_per_order,sale_start_at,sale_end_at)
+                VALUES (?,'VIP',100,10,2,4,clock_timestamp()-interval '1 day',clock_timestamp()+interval '2 days') RETURNING ticket_type_id
+                """, Long.class, show);
+        long standard = jdbc.queryForObject("""
+                INSERT INTO ticket_types(show_id,name,price,total_quantity,sold_quantity,max_per_order,sale_start_at,sale_end_at)
+                VALUES (?,'Standard',100,10,1,4,clock_timestamp()-interval '1 day',clock_timestamp()+interval '2 days') RETURNING ticket_type_id
+                """, Long.class, show);
+        long booking = jdbc.queryForObject("""
+                INSERT INTO bookings(user_id,booking_code,contact_name,contact_email,contact_phone,booking_date,expires_at,status,subtotal,total_amount)
+                VALUES (4,?,'Test','test@example.invalid','0900000000',clock_timestamp(),clock_timestamp()+interval '1 hour','CONFIRMED',300,300) RETURNING booking_id
+                """, Long.class, "DAILY-" + suffix);
+        jdbc.update("INSERT INTO booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal) VALUES (?,?,2,100,200),(?,?,1,100,100)",
+                booking, vip, booking, standard);
+        jdbc.update("""
+                INSERT INTO payments(booking_id,transaction_code,amount,status,payment_time)
+                VALUES (?, ?, 300, 'FAILED', TIMESTAMPTZ '2027-01-30 12:00:00+07'),
+                       (?, ?, 300, 'SUCCESS', TIMESTAMPTZ '2027-02-01 00:30:00+07'),
+                       (?, ?, 300, 'SUCCESS', TIMESTAMPTZ '2027-02-02 00:30:00+07')
+                """, booking, "FAILED-" + suffix, booking, "SUCCESS-A-" + suffix, booking, "SUCCESS-B-" + suffix);
+
+        LocalDate firstDay = LocalDate.of(2027, 2, 1);
+        var first = service.getEventStatistics(event, owner, firstDay, firstDay).dailySales();
+        assertEquals(1, first.size());
+        assertEquals("2027-02-01", first.getFirst().day());
+        assertEquals(3, first.getFirst().ticketsSold());
+        assertTrue(service.getEventStatistics(event, owner, firstDay.plusDays(1), firstDay.plusDays(1)).dailySales().isEmpty());
+        assertTrue(service.getEventStatistics(event, owner, firstDay.minusDays(2), firstDay.minusDays(2)).dailySales().isEmpty());
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void cancellationRollsBackEventAndShowWhenRefundCreationFails() {
         long owner = jdbc.queryForObject("SELECT user_id FROM users WHERE account_id=2", Long.class);
