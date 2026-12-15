@@ -37,7 +37,6 @@ import java.time.Instant;
             AdminTransactionController.class,
             AdminReportController.class,
             BannerController.class,
-            BannerImageController.class,
             PlatformConfigController.class
         })
 public class AdminExceptionHandler extends GlobalExceptionHandler {

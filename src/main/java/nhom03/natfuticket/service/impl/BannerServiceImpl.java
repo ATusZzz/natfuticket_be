@@ -155,13 +155,13 @@ public class BannerServiceImpl implements BannerService {
                     "https".equalsIgnoreCase(uri.getScheme())
                             && uri.getHost() != null
                             && uri.getUserInfo() == null;
-            if ((!local && !https) || (image && local && !value.startsWith("/api/banners/images/")))
+            if (!https && (image || !local))
                 throw new IllegalArgumentException();
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     image
-                            ? "Ảnh phải dùng HTTPS hoặc ảnh đã tải lên hệ thống."
+                            ? "Đường dẫn ảnh phải là URL HTTPS hợp lệ."
                             : "Liên kết phải là đường dẫn nội bộ hoặc URL HTTPS hợp lệ.");
         }
     }

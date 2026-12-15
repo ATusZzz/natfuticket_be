@@ -32,7 +32,6 @@ public class PlatformMaintenanceFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/auth/")
                 || path.startsWith("/api/admin/")
                 || path.equals("/api/admin")
-                || path.startsWith("/api/banners/images/")
                 || path.equals("/api/platform-config")
                 || "OPTIONS".equals(request.getMethod());
     }

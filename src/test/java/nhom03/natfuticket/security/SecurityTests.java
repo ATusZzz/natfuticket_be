@@ -130,6 +130,26 @@ class SecurityTests {
     }
 
     @Test
+    void csrfJsonTokenSupportsWritesFromAllowedOrigin() throws Exception {
+        String origin = "http://localhost:5173";
+        MvcResult result = mvc.perform(get("/api/auth/csrf").param("format", "json")
+                        .header("Origin", origin))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn();
+        Cookie csrf = result.getResponse().getCookie("XSRF-TOKEN");
+        assertNotNull(csrf);
+        var body = context.getBean(ObjectMapper.class).readTree(result.getResponse().getContentAsString());
+        String token = body.path("token").asText();
+
+        mvc.perform(post("/api/private/change").header("Origin", origin)
+                        .cookie(csrf, accessCookie()).header("X-XSRF-TOKEN", token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void realLoginIsPublicButRequiresCsrfAndUsesCredentialPayload() throws Exception {
         var auth = context.getBean(AuthService.class);
         when(auth.login(any(nhom03.natfuticket.dto.request.LoginRequest.class)))

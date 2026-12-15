@@ -76,7 +76,7 @@ class OrganizerEventCreationTests {
         when(mapper.writeValueAsString(any())).thenReturn("{\"type\":\"polygon\"}");
         var zones = List.of(zone(10), zone(60));
         var ticket = ticket("VIP", 100, 4, start.minus(2, ChronoUnit.DAYS), start.minus(1, ChronoUnit.DAYS), "#2459B4", zones);
-        var response = service.createEvent(request("PENDING_REVIEW", "intro", "cover", "map", List.of(show(List.of(ticket))), 100), 7L);
+        var response = service.createEvent(request("PENDING_REVIEW", "https://example.test/intro.png", "https://example.test/cover.png", "https://example.test/map.png", List.of(show(List.of(ticket))), 100), 7L);
         assertEquals("PENDING_REVIEW", response.status());
         var saved = ArgumentCaptor.forClass(TicketType.class);
         verify(tickets).save(saved.capture());
@@ -84,6 +84,14 @@ class OrganizerEventCreationTests {
         assertEquals(0, saved.getValue().getSoldQuantity());
         verify(tickets).insertZone(eq(11L), eq(44L), eq(55L), anyString(), eq(0));
         verify(tickets).insertZone(eq(11L), eq(44L), eq(55L), anyString(), eq(1));
+    }
+
+    @Test
+    void eventDraftRejectsLocalBannerBeforeWriting() {
+        var request = new CreateEventRequest("Sự kiện", 1, null, null, "/uploads/banner.png", null,
+                "DRAFT", new VenueRequest("Nhà hát", "Địa chỉ", "Hà Nội", 100), List.of());
+        assertThrows(IllegalArgumentException.class, () -> service.createEvent(request, 7L));
+        verifyNoInteractions(venues, events, shows, tickets, images);
     }
 
     @Test
@@ -99,7 +107,7 @@ class OrganizerEventCreationTests {
     void submitRejectsDuplicateNamesCapacityAndInvalidSalesWindowBeforeWriting() {
         var first = ticket("VIP", 70, 4, start.minus(2, ChronoUnit.DAYS), start.minus(1, ChronoUnit.DAYS), null, null);
         var duplicate = ticket(" vip ", 40, 41, start.minus(1, ChronoUnit.DAYS), start.plusSeconds(1), null, null);
-        var invalid = request("PENDING_REVIEW", "intro", "cover", null, List.of(show(List.of(first, duplicate))), 100);
+        var invalid = request("PENDING_REVIEW", "https://example.test/intro.png", "https://example.test/cover.png", null, List.of(show(List.of(first, duplicate))), 100);
         var error = assertThrows(IllegalArgumentException.class, () -> service.createEvent(invalid, 7L));
         assertTrue(error.getMessage().contains("tên bị trùng"));
         assertTrue(error.getMessage().contains("vượt sức chứa"));

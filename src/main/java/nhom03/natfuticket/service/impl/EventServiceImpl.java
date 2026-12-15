@@ -63,6 +63,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -115,6 +116,7 @@ public class EventServiceImpl implements EventService {
                         HttpStatus.BAD_REQUEST, "Danh mục không tồn tại hoặc không còn hoạt động."));
 
         // Exception Flow [21]/[22]: kiểm tra đầy đủ trước khi gửi kiểm duyệt
+        validateImageUrls(request.description(), request.thumbnailUrl(), request.bannerUrl(), request.seatingMapUrl());
         if (submit) {
             validateForSubmit(request);
         } else {
@@ -180,6 +182,7 @@ public class EventServiceImpl implements EventService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Danh mục không tồn tại hoặc không còn hoạt động."));
 
+        validateImageUrls(request.description(), request.thumbnailUrl(), request.bannerUrl(), request.seatingMapUrl());
         if (submit) {
             validateForSubmit(request);
         } else {
@@ -704,6 +707,20 @@ public class EventServiceImpl implements EventService {
             }
         }
         throw new IllegalStateException("unreachable");
+    }
+
+    private void validateImageUrls(String... urls) {
+        for (String url : urls) {
+            if (isBlank(url)) continue;
+            try {
+                URI uri = URI.create(url.strip());
+                if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+                        && uri.getUserInfo() == null) continue;
+            } catch (IllegalArgumentException ignored) {
+                // Quy về cùng thông báo khi URL sai cú pháp hoặc sai giao thức.
+            }
+            throw new IllegalArgumentException("Đường dẫn ảnh sự kiện phải là URL HTTPS hợp lệ.");
+        }
     }
 
     private Image saveImage(Event event, String url, ImageTypeEnum type) {
