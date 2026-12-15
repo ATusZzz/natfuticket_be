@@ -18,21 +18,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
 
-import javax.imageio.ImageIO;
 
 // Explicit opt-in; never uses the team's DB or a developer's .env.
 @EnabledIfSystemProperty(named = "natfu.test.database", matches = "true")
@@ -50,8 +46,7 @@ import javax.imageio.ImageIO;
             "cloudinary.api-secret=test-only",
             "app.jwt.secret.access=admin-tests-only-access-key-at-least-32-bytes",
             "app.jwt.secret.refresh=admin-tests-only-refresh-key-at-least-32-bytes",
-            "spring.jpa.show-sql=false",
-            "app.banners.storage-dir=./target/admin-test-images"
+            "spring.jpa.show-sql=false"
         })
 @AutoConfigureMockMvc
 @Transactional
@@ -516,41 +511,13 @@ class AdminApiTests {
     }
 
     @Test
-    void uploadedImageCanBeReadAndInvalidFilesAreRejected() throws Exception {
-        var bytes = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", bytes);
-        var result =
-                mvc.perform(
-                                multipart("/api/admin/banners/images")
-                                        .file(
-                                                new MockMultipartFile(
-                                                        "file",
-                                                        "test.png",
-                                                        "image/png",
-                                                        bytes.toByteArray()))
-                                        .cookie(adminCookie)
-                                        .with(csrf()))
-                        .andExpect(status().isCreated())
-                        .andReturn();
-        String url =
-                mapper.readTree(result.getResponse().getContentAsString()).get("imageUrl").asText();
-        mvc.perform(get(url))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.IMAGE_PNG));
-        mvc.perform(
-                        multipart("/api/admin/banners/images")
-                                .file(
-                                        new MockMultipartFile(
-                                                "file",
-                                                "x.svg",
-                                                "image/svg+xml",
-                                                "<svg/>".getBytes()))
-                                .cookie(adminCookie)
-                                .with(csrf()))
-                .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/banners/images/not-a-file.png"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
+    void bannerRejectsLocalImageUrls() throws Exception {
+        for (String localUrl : new String[]{"/uploads/cover.png", "/api/banners/images/cover.png"}) {
+            mvc.perform(admin(post("/api/admin/banners")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(banner(-1, localUrl, "null", "null")))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Test

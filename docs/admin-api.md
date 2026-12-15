@@ -9,7 +9,6 @@ Phần triển khai được chia thành bốn nhánh/PR nối tiếp: `feat/tlc
 | User, vai trò | `AdminUserController` | `AdminUserService` / `AdminUserServiceImpl` | `AdminUserRepository`, `RefreshTokenRepository` |
 | Duyệt sự kiện | `AdminEventController` | `AdminEventService` / `AdminEventServiceImpl` | `AdminEventRepository` |
 | Banner | `AdminBannerController`, `BannerController` | `BannerService` / `BannerServiceImpl` | `BannerRepository` |
-| Ảnh banner | `BannerImageController` | `BannerImageService` / `BannerImageServiceImpl` | Metadata banner ở `BannerRepository`; file được kiểm tra và lưu tại storage |
 | Cấu hình | `AdminSettingsController`, `PlatformConfigController` | `SystemSettingsService` / `SystemSettingsServiceImpl` | `SystemSettingsRepository` |
 | Giao dịch | `AdminTransactionController` | `AdminTransactionService` / `AdminTransactionServiceImpl` | `AdminPaymentRepository` |
 | Tổng quan, doanh thu | `AdminReportController` | `AdminReportService` / `AdminReportServiceImpl` | `AdminReportRepository`, `AdminPayoutRepository`, repository user/event |
@@ -54,7 +53,6 @@ Toàn bộ `/api/admin` và `/api/admin/**` yêu cầu `ADMIN`. Service cũng ki
 | POST | `/api/admin/banners` | Tạo banner, `version: null` |
 | PUT | `/api/admin/banners/{id}` | Cập nhật banner kèm version hiện tại |
 | DELETE | `/api/admin/banners/{id}` | JSON body `{ "version": 1, "reason": "..." }` |
-| POST | `/api/admin/banners/images` | Multipart form, field `file`, PNG/JPEG tối đa 5 MB |
 | GET | `/api/admin/transactions?q=&status=&method=&from=&to=&page=0&size=10` | Tra cứu giao dịch, phân trang |
 | GET | `/api/admin/transactions/{id}` | Chi tiết giao dịch và các dòng đặt vé |
 | GET | `/api/admin/revenue?from=2026-11-01&to=2026-11-30` | Doanh thu và đối soát trong khoảng ngày |
@@ -74,10 +72,9 @@ Cấu hình gồm `version`, `ticketHoldMinutes` (5–60), `maxTicketsPerOrder` 
 - Khi danh sách lựa chọn không có slide hợp lệ, API trả một sự kiện công khai có ảnh bìa HTTPS và suất sắp tới gần nhất. Cách chọn mặc định chỉ đọc dữ liệu. Nếu database không có sự kiện đủ điều kiện, API trả mảng rỗng.
 - Màn Admin tìm ứng viên qua `GET /api/admin/banners/events?q=&page=0&size=10` và đọc lựa chọn qua `GET /api/admin/banners/selection`. POST vào danh sách với `{ "eventId": 7 }` để chọn. DELETE vào `/selection/{bannerId}` để gỡ. PUT vào `/selection/order` với hai mảng ID banner `previous` và `order` để sắp xếp. Hai đường dẫn cuối cùng thuộc `/api/admin/banners`.
 - Tối đa 20 sự kiện được chọn. Bản ghi trong bảng `banners` dùng liên kết nội bộ chứa `heroEvent` và `slug`. Gỡ sự kiện sẽ tắt bản ghi. Gửi thứ tự cũ sau khi Admin khác thay đổi danh sách trả về 409.
-- `GET /api/banners/images/{filename}`: đọc ảnh đã kiểm tra và lưu bằng UUID. Ảnh được giải mã/ghi lại, chỉ nhận PNG/JPEG tối đa 4096 × 4096; không nhận SVG hoặc dùng tên file do người dùng cung cấp.
 - `GET /api/platform-config`: cấu hình vận hành công khai để các module sử dụng, không chứa khóa/mật khẩu hoặc metadata chỉnh sửa.
 
-Khi `maintenanceMode=true`, filter chặn API dữ liệu cho khách và tài khoản thường bằng 503 `ErrorResponse`. Admin vẫn truy cập được; đăng nhập/đăng xuất, CSRF, đọc cấu hình và ảnh banner vẫn khả dụng. Khi false, không chặn các luồng cũ.
+Khi `maintenanceMode=true`, filter chặn API dữ liệu cho khách và tài khoản thường bằng 503 `ErrorResponse`. Admin vẫn truy cập được; đăng nhập/đăng xuất, CSRF và đọc cấu hình vẫn khả dụng. Khi false, không chặn các luồng cũ.
 
 Phần BE hiện chưa có API đặt vé/hoàn tiền hoàn chỉnh. Các tham số giữ vé, giới hạn số vé và phí được lưu/cung cấp qua service/API cấu hình để người làm các module đó sử dụng. Triển khai này không viết lại luồng đặt vé/thanh toán của đồng đội hoặc tính lại giao dịch lịch sử.
 
@@ -161,9 +158,9 @@ Trên PowerShell, đặt đối số Maven có dấu chấm trong dấu nháy:
 
 Đừng chạy lệnh này với DB shared được đổi thành test target. Bộ test cũ cũng dùng cổng 55439 khi bật tùy chọn trên.
 
-## Storage khi triển khai
+## Ảnh banner
 
-`BANNER_STORAGE_DIR` mặc định `./uploads/banners`, được Git ignore. Khi chạy trên hosting có filesystem tạm thời, gắn storage bền vững hoặc thống nhất chuyển sang object storage trước khi dùng thật. Xóa banner giữ ảnh để tránh làm hỏng banner khác đang tham chiếu cùng ảnh; không xóa file tùy tiện khi đang có tham chiếu.
+Banner sự kiện dùng URL ảnh HTTPS đã lưu của sự kiện. API quản lý banner chỉ nhận URL ảnh HTTPS.
 
 ## Kết quả kiểm tra lần triển khai này
 
