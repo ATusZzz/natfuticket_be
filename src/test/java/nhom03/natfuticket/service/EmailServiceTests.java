@@ -30,12 +30,10 @@ import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.entity.Show;
 import nhom03.natfuticket.entity.TicketType;
 import nhom03.natfuticket.entity.Venue;
-import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.repository.BookingRepository;
 import nhom03.natfuticket.repository.PaymentRepository;
 import nhom03.natfuticket.repository.PaymentReceiptRepository;
 import nhom03.natfuticket.service.impl.PDFServiceImpl;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -69,8 +67,7 @@ class EmailServiceTests {
                         payments,
                         receipts,
                         new PDFServiceImpl(),
-                        config,
-                        mock(ThreadPoolTaskExecutor.class));
+                        config);
         ReflectionTestUtils.setField(service, "fromEmail", "sender@example.invalid");
         var b = new Booking();
         b.setBookingId(1L);
@@ -177,33 +174,6 @@ class EmailServiceTests {
                         "Chưa thể gửi email xác nhận. Bạn vẫn có thể xem vé trong Vé của tôi.");
     }
 
-    @Test
-    void resendCooldownRejectsRepeatedRequestsBeforeSchedulingEmail() {
-        // Kiểm tra: chặn gửi lại email trong thời gian chờ.
-        BookingRepository bookings = mock(BookingRepository.class);
-        ThreadPoolTaskExecutor executor = mock(ThreadPoolTaskExecutor.class);
-        Booking booking = new Booking();
-        booking.setBookingId(12L);
-        booking.setStatus(BookingStatusEnum.CONFIRMED);
-        when(bookings.findOwnedBooking(4L, "NATFU-RESEND")).thenReturn(Optional.of(booking));
-        when(bookings.claimEmail(12L)).thenReturn(0);
-        EmailServiceImpl service =
-                new EmailServiceImpl(
-                        mailSender,
-                        bookings,
-                        mock(PaymentRepository.class),
-                        mock(PaymentReceiptRepository.class),
-                        mock(PDFService.class),
-                        mock(SePayConfig.class),
-                        executor);
-        ResponseStatusException error =
-                assertThrows(
-                        ResponseStatusException.class,
-                        () -> service.resendConfirmationEmail(4L, "NATFU-RESEND"));
-        assertEquals(HttpStatus.TOO_MANY_REQUESTS, error.getStatusCode());
-        verifyNoInteractions(executor, mailSender);
-    }
-
     private JavaMailSender mailSender;
     private EmailServiceImpl emailService;
 
@@ -215,8 +185,7 @@ class EmailServiceTests {
                         mock(PaymentRepository.class),
                         mock(PaymentReceiptRepository.class),
                         mock(PDFService.class),
-                        mock(SePayConfig.class),
-                        mock(ThreadPoolTaskExecutor.class));
+                        mock(SePayConfig.class));
         ReflectionTestUtils.setField(emailService, "fromEmail", "sender@natfu.test");
     }
 

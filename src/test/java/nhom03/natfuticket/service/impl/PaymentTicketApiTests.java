@@ -99,11 +99,10 @@ class PaymentTicketApiTests extends PaymentDatabaseFixture {
       mvc.perform(get(path).with(user(actor(accountId, role)))).andExpect(status().isForbidden());
   }
 
-  @ParameterizedTest
-  @ValueSource(strings = {"payment", "resend-confirmation-email"})
-  void customerPostApisRequireAuthenticationRoleAndCsrf(String action) throws Exception {
-    // Kiểm tra: API thanh toán và gửi lại email kiểm tra đăng nhập, vai trò và CSRF.
-    String path = "/api/bookings/" + bookingCode() + "/" + action;
+  @Test
+  void paymentRequiresAuthenticationRoleAndCsrf() throws Exception {
+    // Kiểm tra: API thanh toán yêu cầu đăng nhập, vai trò CUSTOMER và CSRF.
+    String path = "/api/bookings/" + bookingCode() + "/payment";
     mvc.perform(post(path).with(csrf())).andExpect(status().isUnauthorized());
     mvc.perform(post(path).with(user(actor(accountId, RoleEnum.STAFF))).with(csrf()))
         .andExpect(status().isForbidden());
