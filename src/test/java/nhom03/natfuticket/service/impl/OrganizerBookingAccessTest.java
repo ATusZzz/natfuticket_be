@@ -11,6 +11,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -65,5 +66,36 @@ class OrganizerBookingAccessTest {
         var result = service.getEventBookings(1L, 8L, "", null, null, 0, 10);
         assertEquals(2, result.items().getFirst().ticketLines().size());
         assertEquals(2, result.items().getFirst().ticketLines().getFirst().quantity());
+    }
+
+    @Test
+    void listForwardsTrimmedKeywordFilterAndPaginationWithoutFetchingEmptyTicketLines() {
+        when(events.findById(1L)).thenReturn(Optional.of(ownedEvent()));
+        when(bookings.search(1L, "alice", "CONFIRMED", 3L, PageRequest.of(1, 10)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(1, 10), 0));
+        var result = service.getEventBookings(1L, 8L, "  alice  ", "CONFIRMED", 3L, 1, 10);
+        assertTrue(result.items().isEmpty());
+        verify(bookings).search(1L, "alice", "CONFIRMED", 3L, PageRequest.of(1, 10));
+        verify(bookings, never()).findTicketLines(anyLong(), anyList());
+    }
+
+    @Test
+    void invalidPaginationIsRejectedBeforeQueryingBookings() {
+        when(events.findById(1L)).thenReturn(Optional.of(ownedEvent()));
+        for (int[] pagination : List.of(new int[]{-1, 10}, new int[]{0, 0}, new int[]{0, 101})) {
+            var error = assertThrows(ResponseStatusException.class,
+                    () -> service.getEventBookings(1L, 8L, null, null, null, pagination[0], pagination[1]));
+            assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        }
+        verifyNoInteractions(bookings);
+    }
+
+    @Test
+    void foreignOrganizerCannotListBookings() {
+        when(events.findById(1L)).thenReturn(Optional.of(ownedEvent()));
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.getEventBookings(1L, 9L, null, null, null, 0, 10));
+        assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
+        verifyNoInteractions(bookings);
     }
 }

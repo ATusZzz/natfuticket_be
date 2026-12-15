@@ -17,7 +17,7 @@ public record CreateEventRequest(
         String description,
 
         String thumbnailUrl,
-        String logoUrl,
+        String bannerUrl,
         String seatingMapUrl,
 
         @NotBlank(message = "Trạng thái không được để trống.")
