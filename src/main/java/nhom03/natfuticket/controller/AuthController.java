@@ -23,6 +23,7 @@ import nhom03.natfuticket.dto.response.OtpResponse;
 import nhom03.natfuticket.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.DeferredCsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,17 +43,20 @@ public class AuthController {
     private final AuthService authService;
     private final CookieService cookieService;
     private final JwtService jwtService;
+    private final CsrfTokenRepository csrfTokenRepository;
 
     @PostMapping("/change-password")
     public ResponseEntity<MessageResponse> changePassword(
             Authentication authentication,
             @RequestBody ChangePasswordRequest request,
+            HttpServletRequest servletRequest,
             HttpServletResponse response
     ) {
         MessageResponse result = authService.changePassword(
                 ((CustomerUserDetails) authentication.getPrincipal()).getAccount().getAccountId(),
                 request);
         cookieService.deleteTokenCookies(response);
+        csrfTokenRepository.saveToken(null, servletRequest, response);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
 
@@ -111,6 +115,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest,
             HttpServletResponse response
     ) {
         LoginResponse result = authService.login(request);
@@ -121,6 +126,7 @@ public class AuthController {
         }
 
         cookieService.addTokenCookies(response, result.accessToken(), result.refreshToken());
+        csrfTokenRepository.saveToken(null, servletRequest, response);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new MessageResponse("Đăng nhập thành công."));
     }
@@ -136,6 +142,7 @@ public class AuthController {
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
         authService.logout(jwtService.getTokenFromCookie(request, "refresh_token"));
         cookieService.deleteTokenCookies(response);
+        csrfTokenRepository.saveToken(null, request, response);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

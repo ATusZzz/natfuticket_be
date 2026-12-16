@@ -23,6 +23,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.cors.CorsConfiguration;
@@ -122,8 +123,11 @@ public class SecurityConfig {
                         cors.configurationSource(corsConfigurationSource())
                 )
                 .csrf(csrf ->
-                        csrf.spa().csrfTokenRepository(csrfTokenRepository())
-                                        .ignoringRequestMatchers("/api/payments/sepay/webhook"))
+                        csrf.spa()
+                                .csrfTokenRepository(csrfTokenRepository())
+                                // JWT xác thực lại mỗi request. AuthController đổi cookie tại ranh giới phiên.
+                                .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
+                                .ignoringRequestMatchers("/api/payments/sepay/webhook"))
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )

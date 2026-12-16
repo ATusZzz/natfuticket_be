@@ -18,6 +18,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -87,7 +88,7 @@ class ForgotPasswordTests {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mvc = MockMvcBuilders.standaloneSetup(new AuthController(
-                        auth, mock(CookieService.class), context.getBean(JwtService.class)))
+                        auth, mock(CookieService.class), context.getBean(JwtService.class), mock(CsrfTokenRepository.class)))
                 .setValidator(validator).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
