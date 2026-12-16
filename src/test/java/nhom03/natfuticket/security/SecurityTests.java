@@ -620,7 +620,7 @@ class SecurityTests {
     void csrfIsRequiredAndValidatedForWrites() throws Exception {
         mvc.perform(post("/api/private/change").cookie(accessCookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Đã xảy ra lỗi"));
+                .andExpect(jsonPath("$.message").value("CSRF token thiếu hoặc không hợp lệ"));
         Cookie csrf = csrfCookie();
         assertNotNull(csrf);
         assertFalse(csrf.isHttpOnly());

@@ -169,13 +169,17 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.UNAUTHORIZED,
-                                        "Bạn cần đăng nhập hoặc phiên đăng nhập đã hết hiệu lực", exception)
+                                                                "Bạn cần đăng nhập hoặc phiên đăng"
+                                                                    + " nhập đã hết hiệu lực")
                         )
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.FORBIDDEN,
                                         exception instanceof CsrfException
-                                                ? ErrorResponse.TECHNICAL_ERROR_MESSAGE
-                                                : "Bạn không có quyền thực hiện thao tác này", exception)
+                                                ? "CSRF token thiếu hoặc"
+                                                                              + " không hợp lệ"
+                                                                        : "Bạn không có quyền thực"
+                                                                              + " hiện thao tác"
+                                                                              + " này")
                         )
                 )
                 .authenticationProvider(
@@ -191,10 +195,9 @@ public class SecurityConfig {
             HttpServletResponse response,
             ObjectMapper objectMapper,
             HttpStatus status,
-            String message,
-            Exception exception
+            String message
     ) throws IOException {
-        log.warn("Security {} tại {}: {}", status.value(), request.getRequestURI(), exception.getClass().getSimpleName());
+        log.warn("Security {} tại {}: {}", status.value(), request.getRequestURI(), message);
 
         ErrorResponse errorResponse = new ErrorResponse(
                 Instant.now(),

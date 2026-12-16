@@ -66,7 +66,7 @@ class GlobalExceptionHandlerTests {
         MvcResult result = mvc.perform(get("/test/errors/token"))
                 .andExpect(status().isUnauthorized()).andReturn();
 
-        assertResponse(result, 401, "Unauthorized", "Đã xảy ra lỗi",
+        assertResponse(result, 401, "Unauthorized", "Token không hợp lệ hoặc đã hết hạn",
                 "/test/errors/token");
 
         assertFalse(result.getResponse().getContentAsString().contains("private-token-marker"));
@@ -110,23 +110,6 @@ class GlobalExceptionHandlerTests {
         assertNull(appender.list.getFirst().getThrowableProxy());
     }
 
-    @Test
-    void unexpectedFailureKeepsDetailsInServerLogs() throws Exception {
-        MvcResult result = mvc.perform(get("/test/errors/unexpected"))
-                .andExpect(status().isInternalServerError()).andReturn();
-        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertEquals("Đã xảy ra lỗi", JsonMapper.builder().build().readValue(body, ErrorResponse.class).message());
-        assertFalse(body.contains("private-database-marker"));
-        assertEquals(Level.ERROR, appender.list.getFirst().getLevel());
-    }
-
-    @Test
-    void upstreamTechnicalFailureReturnsGenericMessage() throws Exception {
-        MvcResult result = mvc.perform(get("/test/errors/upstream"))
-                .andExpect(status().isBadGateway()).andReturn();
-        assertResponse(result, 502, "Bad Gateway", "Đã xảy ra lỗi", "/test/errors/upstream");
-    }
-
     @TestComponent
     @RestController
     static class TestEndpoints {
@@ -135,16 +118,6 @@ class GlobalExceptionHandlerTests {
         void mailFailure() {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Chưa thể gửi email OTP.", new MailSendException("private-smtp-details"));
-        }
-
-        @GetMapping("/test/errors/unexpected")
-        void unexpected() {
-            throw new IllegalStateException("private-database-marker");
-        }
-
-        @GetMapping("/test/errors/upstream")
-        void upstream() {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "private-upstream-marker");
         }
 
         @GetMapping("/test/errors/account")

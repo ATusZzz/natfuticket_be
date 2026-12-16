@@ -1,8 +1,6 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import nhom03.natfuticket.dto.response.ErrorResponse;
 import nhom03.natfuticket.dto.BookingAmounts;
 import nhom03.natfuticket.dto.request.CreateBookingRequest;
 import nhom03.natfuticket.dto.response.BookingResponse;
@@ -25,7 +23,6 @@ import static org.springframework.http.HttpStatus.*;
 import nhom03.natfuticket.service.PaymentConfirmationService;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 @Transactional
 public class BookingServiceImpl implements BookingService {
@@ -189,10 +186,8 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingSettingsRow settings() {
-        return settingsRepository.findSettingsRow().orElseThrow(() -> {
-            log.warn("Chưa có cấu hình đặt vé");
-            return new ResponseStatusException(SERVICE_UNAVAILABLE, ErrorResponse.TECHNICAL_ERROR_MESSAGE);
-        });
+        return settingsRepository.findSettingsRow().orElseThrow(() ->
+                new ResponseStatusException(SERVICE_UNAVAILABLE,"Chưa có cấu hình đặt vé."));
     }
 
     private List<BookingResponse.Summary> summaries(long userId,String status,int page,int size) {

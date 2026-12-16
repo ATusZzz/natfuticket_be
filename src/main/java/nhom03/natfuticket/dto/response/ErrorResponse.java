@@ -11,5 +11,4 @@ public record ErrorResponse(
         String path,
         Map<String, String> validationErrors
 ) {
-    public static final String TECHNICAL_ERROR_MESSAGE = "Đã xảy ra lỗi";
 }

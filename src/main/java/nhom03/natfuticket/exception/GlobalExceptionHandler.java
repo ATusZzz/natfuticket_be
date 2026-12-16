@@ -2,7 +2,6 @@ package nhom03.natfuticket.exception;
 
 import io.jsonwebtoken.JwtException;
 import jakarta.validation.ConstraintViolationException;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -58,7 +57,7 @@ public class GlobalExceptionHandler {
             message = "Ảnh tối đa 5 MB; tổng dung lượng yêu cầu tối đa 6 MB.";
         } else if (ex instanceof HttpMediaTypeNotSupportedException) {
             status = HttpStatus.UNSUPPORTED_MEDIA_TYPE;
-            message = "Định dạng nội dung yêu cầu không được hỗ trợ.";
+            message = "Request phải là multipart/form-data; phần profile phải là application/json.";
         } else {
             status = HttpStatus.BAD_REQUEST;
             message = "Dữ liệu tải lên không hợp lệ hoặc thiếu thông tin hồ sơ.";
@@ -122,7 +121,7 @@ public class GlobalExceptionHandler {
                 Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
                 HttpStatus.BAD_REQUEST.getReasonPhrase(),
-                "Dữ liệu không hợp lệ.",
+                "Nội dung JSON không hợp lệ hoặc thiếu nội dung yêu cầu.",
                 request.getRequestURI(),
                 null
         );
@@ -136,12 +135,12 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-        String reason = ex.getReason();
-        log.warn("Lỗi {} tại {}: {}", status.value(), request.getRequestURI(), reason);
-        // Giữ thông báo hướng dẫn khi dịch vụ tạm gián đoạn, ví dụ kiểm tra lại trạng thái thanh toán.
-        String message = status.is5xxServerError() && status != HttpStatus.SERVICE_UNAVAILABLE
-                ? ErrorResponse.TECHNICAL_ERROR_MESSAGE
-                : reason != null ? reason : status.getReasonPhrase();
+        String message = ex.getReason() != null
+                ? ex.getReason()
+                : status.getReasonPhrase();
+
+        log.warn("Lỗi {} tại {}: {}",
+                status.value(), request.getRequestURI(), message);
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),
@@ -187,7 +186,7 @@ public class GlobalExceptionHandler {
                 Instant.now(),
                 HttpStatus.UNAUTHORIZED.value(),
                 HttpStatus.UNAUTHORIZED.getReasonPhrase(),
-                ErrorResponse.TECHNICAL_ERROR_MESSAGE,
+                "Token không hợp lệ hoặc đã hết hạn",
                 request.getRequestURI(),
                 null
         );
@@ -213,26 +212,5 @@ public class GlobalExceptionHandler {
         );
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-    }
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> forbidden(AccessDeniedException ex, HttpServletRequest request) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(
-                Instant.now(), HttpStatus.FORBIDDEN.value(), HttpStatus.FORBIDDEN.getReasonPhrase(),
-                "Bạn không có quyền thực hiện thao tác này.", request.getRequestURI(), null));
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> unexpected(Exception ex, HttpServletRequest request) {
-        if (ex instanceof org.springframework.web.ErrorResponse frameworkError) {
-            var status = frameworkError.getStatusCode();
-            HttpStatus knownStatus = HttpStatus.resolve(status.value());
-            return ResponseEntity.status(status).headers(frameworkError.getHeaders()).body(new ErrorResponse(
-                    Instant.now(), status.value(), knownStatus == null ? "" : knownStatus.getReasonPhrase(),
-                    ErrorResponse.TECHNICAL_ERROR_MESSAGE, request.getRequestURI(), null));
-        }
-        log.error("Lỗi xử lý tại {}", request.getRequestURI(), ex);
-        return ResponseEntity.internalServerError().body(new ErrorResponse(
-                Instant.now(), HttpStatus.INTERNAL_SERVER_ERROR.value(), HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                ErrorResponse.TECHNICAL_ERROR_MESSAGE, request.getRequestURI(), null));
     }
 }

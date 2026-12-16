@@ -129,7 +129,7 @@ class AdminApiTests {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"active\":false,\"reason\":\"test\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Đã xảy ra lỗi"));
+                .andExpect(jsonPath("$.message").value("CSRF token thiếu hoặc không hợp lệ"));
     }
 
     @Test
