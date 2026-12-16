@@ -21,6 +21,7 @@ public record EventSearchRequest(
         Boolean featured,
 
         Boolean upcoming,
+        Boolean bookable,
 
         @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}",
                 message = "Ngày bắt đầu phải theo định dạng YYYY-MM-DD.")

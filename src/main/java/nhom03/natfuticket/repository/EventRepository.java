@@ -34,6 +34,11 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                     SELECT MIN(t.price) AS price_from
                     FROM ticket_types t
                     WHERE t.show_id = s.show_id
+                      AND (NOT :bookable OR (
+                            t.sale_start_at <= CURRENT_TIMESTAMP
+                            AND t.sale_end_at > CURRENT_TIMESTAMP
+                            AND t.total_quantity - t.sold_quantity - t.reserved_quantity > 0
+                      ))
                       AND CASE :ticketType
                             WHEN 'free' THEN t.price = 0
                             WHEN 'fee' THEN t.price > 0
@@ -49,7 +54,9 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                   AND (:category = '' OR c.slug = :category)
                   AND (CAST(:fromTime AS timestamptz) IS NULL OR s.start_time >= CAST(:fromTime AS timestamptz))
                   AND (CAST(:untilTime AS timestamptz) IS NULL OR s.start_time < CAST(:untilTime AS timestamptz))
-                  AND (:ticketType = '' OR prices.price_from IS NOT NULL)
+                  AND (NOT :bookable OR (s.status <> 'COMPLETED'
+                       AND e.end_date > CURRENT_TIMESTAMP AND s.end_time > CURRENT_TIMESTAMP))
+                  AND ((NOT :bookable AND :ticketType = '') OR prices.price_from IS NOT NULL)
                   AND NOT EXISTS (
                       SELECT 1
                       FROM unnest(string_to_array(:q, ' ')) AS keyword(term)
@@ -101,6 +108,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("ticketType") String ticketType,
             @Param("featured") Boolean featured,
             @Param("onlyActive") boolean onlyActive,
+            @Param("bookable") boolean bookable,
             @Param("fromTime") Instant fromTime,
             @Param("untilTime") Instant untilTime,
             Pageable pageable

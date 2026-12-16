@@ -1,5 +1,7 @@
 package nhom03.natfuticket.service.impl;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -246,6 +248,45 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenRepository.save(token);
 
         return new LoginResponse(accessToken, refreshToken, null);
+    }
+
+    @Override
+    @Transactional
+    public String refreshAccessToken(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) throw invalidSession();
+
+        Claims claims;
+        Long accountId;
+        Long sessionVersion;
+        try {
+            claims = jwtService.extractClaims(refreshToken, false);
+            accountId = claims.get("uid", Long.class);
+            sessionVersion = claims.get("sessionVersion", Long.class);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw invalidSession();
+        }
+        if (accountId == null || sessionVersion == null) throw invalidSession();
+
+        // Dùng cùng khóa tài khoản với đăng nhập và đăng xuất để xác minh đúng phiên hiện hành.
+        Account account = accountRepository.findByIdForUpdate(accountId).orElseThrow(this::invalidSession);
+        entityManager.refresh(account);
+        if (!Boolean.TRUE.equals(account.getIsActive())
+                || !Boolean.TRUE.equals(account.getIsEmailVerified())
+                || !account.getEmail().equals(claims.getSubject())
+                || !sessionVersion.equals(account.getSessionVersion())) {
+            throw invalidSession();
+        }
+
+        RefreshToken saved = refreshTokenRepository.findByRefreshToken(refreshToken)
+                .orElseThrow(this::invalidSession);
+        if (!accountId.equals(saved.getAccount().getAccountId()) || !saved.getExpiryDate().isAfter(Instant.now())) {
+            throw invalidSession();
+        }
+        return jwtService.generateAccessToken(accountId, account.getEmail(), account.getRole(), sessionVersion);
+    }
+
+    private ResponseStatusException invalidSession() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không còn hợp lệ.");
     }
 
     @Override

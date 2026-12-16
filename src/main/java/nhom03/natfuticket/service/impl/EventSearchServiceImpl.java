@@ -51,9 +51,10 @@ public class EventSearchServiceImpl implements EventSearchService {
         // Không lọc ngày thì chỉ hiện sự kiện chưa kết thúc.
         boolean onlyActive = from == null && to == null;
 
-        // Nhóm sắp tới vẫn lấy suất chưa bắt đầu; lọc ngày được ưu tiên.
-        if (Boolean.TRUE.equals(request.upcoming()) && onlyActive) {
-            fromTime = Instant.now();
+        boolean bookable = Boolean.TRUE.equals(request.bookable());
+        if (Boolean.TRUE.equals(request.upcoming()) && (onlyActive || bookable)) {
+            Instant now = Instant.now();
+            if (fromTime == null || fromTime.isBefore(now)) fromTime = now;
         }
 
         int page = request.page() == null ? 0 : request.page();
@@ -66,6 +67,7 @@ public class EventSearchServiceImpl implements EventSearchService {
                 request.ticketType() == null ? "" : request.ticketType(),
                 request.featured(),
                 onlyActive,
+                bookable,
                 fromTime,
                 untilTime,
                 PageRequest.of(page, size)

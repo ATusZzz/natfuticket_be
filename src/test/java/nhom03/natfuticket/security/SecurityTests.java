@@ -640,12 +640,15 @@ class SecurityTests {
     @Test
     void publicAuthenticationRoutesStillRequireCsrf() throws Exception {
         mvc.perform(post("/api/auth/login")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/refresh")).andExpect(status().isForbidden());
         Cookie csrf = csrfCookie();
-        for (String route : List.of("/api/auth/refresh")) {
-            mvc.perform(post(route).cookie(csrf, new Cookie("access_token", "expired-token"))
-                            .header("X-XSRF-TOKEN", csrf.getValue()))
-                    .andExpect(status().isOk());
-        }
+        String refresh = refreshToken();
+        when(context.getBean(AuthService.class).refreshAccessToken(refresh)).thenReturn(accessToken());
+        mvc.perform(post("/api/auth/refresh").cookie(csrf,
+                        new Cookie("access_token", "expired-token"), new Cookie("refresh_token", refresh))
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().exists("access_token"));
         verify(repository, never()).findById(anyLong());
     }
 
@@ -770,7 +773,7 @@ class SecurityTests {
     @RestController
     static class TestEndpoints {
 
-        @PostMapping({"/api/auth/refresh", "/api/private/change"})
+        @PostMapping("/api/private/change")
         Map<String, Boolean> change() {
             return Map.of("ok", true);
         }
