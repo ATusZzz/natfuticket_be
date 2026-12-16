@@ -1,6 +1,8 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import nhom03.natfuticket.dto.response.ErrorResponse;
 
 import nhom03.natfuticket.dto.request.AdminSettingsRequest;
 import nhom03.natfuticket.dto.response.AdminSettingsResponse;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SystemSettingsServiceImpl implements SystemSettingsService {
@@ -77,9 +80,10 @@ public class SystemSettingsServiceImpl implements SystemSettingsService {
     }
 
     private ResponseStatusException missing() {
+        log.warn("Chưa khởi tạo cấu hình hệ thống");
         return new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
-                "Chưa khởi tạo cấu hình hệ thống. Cần áp dụng script Admin.");
+                ErrorResponse.TECHNICAL_ERROR_MESSAGE);
     }
 
     private AdminSettingsResponse response(SystemSettings s) {

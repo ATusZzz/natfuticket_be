@@ -2,8 +2,6 @@ package nhom03.natfuticket.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import lombok.extern.slf4j.Slf4j;
-
 import nhom03.natfuticket.controller.*;
 import nhom03.natfuticket.dto.response.ErrorResponse;
 
@@ -13,7 +11,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.ServletRequestBindingException;
@@ -26,7 +23,6 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import java.time.Instant;
 
 // Reuse all existing handlers, scope additional mappings to the new controllers.
-@Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(
         assignableTypes = {
@@ -95,25 +91,10 @@ public class AdminExceptionHandler extends GlobalExceptionHandler {
                 request);
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> forbidden(
-            AccessDeniedException ex, HttpServletRequest request) {
-        return error(HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này.", request);
-    }
-
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> uploadTooLarge(
             MaxUploadSizeExceededException ex, HttpServletRequest request) {
         return error(HttpStatus.PAYLOAD_TOO_LARGE, "Dung lượng ảnh tối đa 5 MB.", request);
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> unexpected(Exception ex, HttpServletRequest request) {
-        log.error("Admin error {} at {}", ex.getClass().getSimpleName(), request.getRequestURI());
-        return error(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "Không thể xử lý yêu cầu. Vui lòng thử lại sau.",
-                request);
     }
 
     private ResponseEntity<ErrorResponse> error(

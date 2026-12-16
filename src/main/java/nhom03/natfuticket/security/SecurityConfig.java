@@ -169,17 +169,13 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.UNAUTHORIZED,
-                                                                "Bạn cần đăng nhập hoặc phiên đăng"
-                                                                    + " nhập đã hết hiệu lực")
+                                        "Bạn cần đăng nhập hoặc phiên đăng nhập đã hết hiệu lực", exception)
                         )
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.FORBIDDEN,
                                         exception instanceof CsrfException
-                                                ? "CSRF token thiếu hoặc"
-                                                                              + " không hợp lệ"
-                                                                        : "Bạn không có quyền thực"
-                                                                              + " hiện thao tác"
-                                                                              + " này")
+                                                ? ErrorResponse.TECHNICAL_ERROR_MESSAGE
+                                                : "Bạn không có quyền thực hiện thao tác này", exception)
                         )
                 )
                 .authenticationProvider(
@@ -195,9 +191,10 @@ public class SecurityConfig {
             HttpServletResponse response,
             ObjectMapper objectMapper,
             HttpStatus status,
-            String message
+            String message,
+            Exception exception
     ) throws IOException {
-        log.warn("Security {} tại {}: {}", status.value(), request.getRequestURI(), message);
+        log.warn("Security {} tại {}: {}", status.value(), request.getRequestURI(), exception.getClass().getSimpleName());
 
         ErrorResponse errorResponse = new ErrorResponse(
                 Instant.now(),

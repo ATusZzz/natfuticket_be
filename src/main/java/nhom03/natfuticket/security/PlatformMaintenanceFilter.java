@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
 import nhom03.natfuticket.dto.response.ErrorResponse;
 import nhom03.natfuticket.service.SystemSettingsService;
@@ -16,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Instant;
 
+@Slf4j
 public class PlatformMaintenanceFilter extends OncePerRequestFilter {
     private final SystemSettingsService settings;
     private final ObjectMapper mapper;
@@ -51,10 +53,8 @@ public class PlatformMaintenanceFilter extends OncePerRequestFilter {
             try {
                 maintenance = settings.publicConfig().maintenanceMode();
             } catch (RuntimeException ex) {
-                unavailable(
-                        request,
-                        response,
-                        "Không thể tải cấu hình vận hành. Vui lòng thử lại sau.");
+                log.warn("Không thể tải cấu hình vận hành tại {}", request.getRequestURI(), ex);
+                unavailable(request, response, ErrorResponse.TECHNICAL_ERROR_MESSAGE);
                 return;
             }
         }
