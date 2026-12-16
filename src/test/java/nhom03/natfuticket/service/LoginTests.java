@@ -25,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -103,7 +104,7 @@ class LoginTests {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mvc = MockMvcBuilders.standaloneSetup(new AuthController(
-                        auth, context.getBean(CookieService.class), jwt))
+                        auth, context.getBean(CookieService.class), jwt, mock(CsrfTokenRepository.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).setValidator(validator).build();
     }
 
@@ -228,8 +229,9 @@ class LoginTests {
         // Kiểm tra: không ghi cookie nếu commit thất bại.
         transactions.failCommit = true;
         var response = new org.springframework.mock.web.MockHttpServletResponse();
-        AuthController controller = new AuthController(auth, context.getBean(CookieService.class), jwt);
-        assertThrows(Exception.class, () -> controller.login(new LoginRequest(EMAIL, PASSWORD), response));
+        AuthController controller = new AuthController(auth, context.getBean(CookieService.class), jwt, mock(CsrfTokenRepository.class));
+        assertThrows(Exception.class, () -> controller.login(new LoginRequest(EMAIL, PASSWORD),
+                new org.springframework.mock.web.MockHttpServletRequest(), response));
         assertEquals(0, response.getCookies().length);
     }
 

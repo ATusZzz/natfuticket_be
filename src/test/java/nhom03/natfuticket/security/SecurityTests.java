@@ -150,6 +150,27 @@ class SecurityTests {
     }
 
     @Test
+    void csrfJsonAfterAuthenticationMatchesCookieForSubsequentWrites() throws Exception {
+        String origin = "http://localhost:5173";
+        Cookie previousCsrf = csrfCookie();
+        Cookie currentAccess = accessCookie();
+        MvcResult result = mvc.perform(get("/api/auth/csrf").param("format", "json")
+                        .header("Origin", origin).cookie(previousCsrf, currentAccess))
+                .andExpect(status().isOk())
+                .andExpect(cookie().doesNotExist("XSRF-TOKEN")).andReturn();
+        var body = context.getBean(ObjectMapper.class).readTree(result.getResponse().getContentAsString());
+        String token = body.path("token").asText();
+        assertTrue(previousCsrf.getValue().equals(token), "The JSON token must match the CSRF cookie");
+
+        mvc.perform(post("/api/private/change").header("Origin", origin)
+                        .cookie(previousCsrf, currentAccess).header("X-XSRF-TOKEN", token))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/logout").header("Origin", origin)
+                        .cookie(previousCsrf, currentAccess).header("X-XSRF-TOKEN", token))
+                .andExpect(status().isNoContent()).andExpect(cookie().maxAge("XSRF-TOKEN", 0));
+    }
+
+    @Test
     void realLoginIsPublicButRequiresCsrfAndUsesCredentialPayload() throws Exception {
         var auth = context.getBean(AuthService.class);
         when(auth.login(any(nhom03.natfuticket.dto.request.LoginRequest.class)))
@@ -160,7 +181,8 @@ class SecurityTests {
                         .contentType("application/json")
                         .content("{\"email\":\"customer4@natfu.test\",\"password\":\"Natfu@123\"}"))
                 .andExpect(status().isOk()).andExpect(cookie().httpOnly("access_token", true))
-                .andExpect(cookie().path("refresh_token", "/api/auth"));
+                .andExpect(cookie().path("refresh_token", "/api/auth"))
+                .andExpect(cookie().maxAge("XSRF-TOKEN", 0));
     }
 
     @Test

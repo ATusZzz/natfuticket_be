@@ -25,6 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
@@ -187,12 +188,13 @@ class ChangePasswordApiTests {
         jdbc.execute("ALTER TABLE accounts ADD CONSTRAINT test_reject_password_change CHECK (account_id <> "
                 + account.getAccountId() + " OR session_version = 7) NOT VALID");
         CookieService cookies = mock(CookieService.class);
-        AuthController controller = new AuthController(auth, cookies, jwt);
+        AuthController controller = new AuthController(auth, cookies, jwt, mock(CsrfTokenRepository.class));
         CustomerUserDetails principal = new CustomerUserDetails(account);
         var authentication = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
         try {
             assertThrows(RuntimeException.class, () -> controller.changePassword(authentication,
-                    new ChangePasswordRequest(CURRENT, NEXT, NEXT), new MockHttpServletResponse()));
+                    new ChangePasswordRequest(CURRENT, NEXT, NEXT),
+                    new org.springframework.mock.web.MockHttpServletRequest(), new MockHttpServletResponse()));
             assertUnchanged();
             verifyNoInteractions(cookies);
         } finally {
