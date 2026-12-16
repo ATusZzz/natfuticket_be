@@ -41,6 +41,7 @@ import java.util.List;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+    private static final String SESSION_REQUIRED_HEADER = "X-Auth-Session-Required";
 
     @Value("${app.cors.allowed-origins}")
     private List<String> allowedOrigins;
@@ -93,6 +94,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins);
+        configuration.addExposedHeader(SESSION_REQUIRED_HEADER);
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
@@ -167,11 +169,11 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint((request, response, exception) ->
-                                writeError(request, response, objectMapper, HttpStatus.UNAUTHORIZED,
-                                                                "Bạn cần đăng nhập hoặc phiên đăng"
-                                                                    + " nhập đã hết hiệu lực")
-                        )
+                        .authenticationEntryPoint((request, response, exception) -> {
+                            response.setHeader(SESSION_REQUIRED_HEADER, "true");
+                            writeError(request, response, objectMapper, HttpStatus.UNAUTHORIZED,
+                                    "Bạn cần đăng nhập hoặc phiên đăng nhập đã hết hiệu lực");
+                        })
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(request, response, objectMapper, HttpStatus.FORBIDDEN,
                                         exception instanceof CsrfException

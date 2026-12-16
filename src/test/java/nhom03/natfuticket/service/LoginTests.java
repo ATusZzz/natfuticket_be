@@ -1,6 +1,7 @@
 package nhom03.natfuticket.service;
 
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import nhom03.natfuticket.controller.AuthController;
 import nhom03.natfuticket.dto.request.LoginRequest;
 import nhom03.natfuticket.dto.response.MeResponse;
@@ -35,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -147,6 +149,37 @@ class LoginTests {
         assertEquals(7L, jwt.extractClaims(access.getValue(), true).get("sessionVersion", Long.class));
         assertEquals(role.name(), jwt.extractClaims(access.getValue(), true).get("role", String.class));
         verifyNoInteractions(otp, email);
+    }
+
+    @Test
+    void refreshIssuesOnlyAnAccessCookieForAnActiveSession() throws Exception {
+        // Kiểm tra: refresh token hợp lệ chỉ cấp lại access cookie.
+        String refresh = jwt.generateRefreshToken(4L, EMAIL, account.getRole(), account.getSessionVersion());
+        RefreshToken saved = new RefreshToken();
+        saved.setAccount(account);
+        saved.setExpiryDate(Instant.now().plusSeconds(600));
+        when(tokens.findByRefreshToken(refresh)).thenReturn(Optional.of(saved));
+
+        var result = mvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isNoContent()).andExpect(content().string("")).andReturn();
+
+        var access = result.getResponse().getCookie("access_token");
+        assertNotNull(access);
+        assertTrue(access.isHttpOnly());
+        assertNull(result.getResponse().getCookie("refresh_token"));
+        assertEquals(6L, jwt.extractClaims(access.getValue(), true).get("sessionVersion", Long.class));
+    }
+
+    @Test
+    void refreshRejectsARevokedOrReplacedSession() throws Exception {
+        // Kiểm tra: refresh token bị thu hồi hoặc thuộc phiên cũ không cấp access cookie.
+        String refresh = jwt.generateRefreshToken(4L, EMAIL, account.getRole(), account.getSessionVersion());
+        mvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isUnauthorized()).andExpect(cookie().doesNotExist("access_token"));
+
+        account.setSessionVersion(7L);
+        mvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isUnauthorized()).andExpect(cookie().doesNotExist("access_token"));
     }
 
     @Test

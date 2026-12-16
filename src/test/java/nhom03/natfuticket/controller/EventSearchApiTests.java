@@ -38,6 +38,46 @@ class EventSearchApiTests {
     private JdbcTemplate jdbc;
 
     @Test
+    @Transactional
+    void bookableEventsRespectDatesAndCountAvailableTicketsBeforePagination() throws Exception {
+        // Kiểm tra: chỉ đếm hạng còn vé và trong giờ bán khi lọc khoảng ngày.
+        String slug = "acoustic-moc-giai-dieu-cao-nguyen";
+        long event = jdbc.queryForObject("SELECT event_id FROM events WHERE slug = ?", Long.class, slug);
+        jdbc.update("""
+                UPDATE events SET start_date = CURRENT_TIMESTAMP + interval '2 days',
+                    end_date = CURRENT_TIMESTAMP + interval '3 days' WHERE event_id = ?
+                """, event);
+        jdbc.update("""
+                UPDATE shows SET start_time = CURRENT_TIMESTAMP + interval '2 days',
+                    end_time = CURRENT_TIMESTAMP + interval '3 days' WHERE event_id = ?
+                """, event);
+        String ticketMatch = " WHERE show_id IN (SELECT show_id FROM shows WHERE event_id = ?)";
+        jdbc.update("""
+                UPDATE ticket_types SET sale_start_at = CURRENT_TIMESTAMP - interval '1 day',
+                    sale_end_at = CURRENT_TIMESTAMP + interval '1 hour',
+                    total_quantity = 10, reserved_quantity = 0, sold_quantity = 0
+                """ + ticketMatch, event);
+        var date = jdbc.queryForObject("""
+                SELECT to_char(start_date AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')
+                FROM events WHERE event_id = ?
+                """, String.class, event);
+        var query = get("/api/events").param("q", "Acoustic Mộc")
+                .param("bookable", "true").param("from", date).param("to", date).param("size", "1");
+        mvc.perform(query).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].slug").value(slug))
+                .andExpect(jsonPath("$.total").value(1));
+
+        jdbc.update("UPDATE ticket_types SET reserved_quantity = total_quantity" + ticketMatch, event);
+        mvc.perform(query).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty()).andExpect(jsonPath("$.total").value(0));
+
+        jdbc.update("UPDATE ticket_types SET reserved_quantity = 0, sale_end_at = CURRENT_TIMESTAMP - interval '1 second'"
+                + ticketMatch, event);
+        mvc.perform(query).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void guestCanListPublishedEventsWithoutDuplicateShows() throws Exception {
         // Kiểm tra: liệt kê sự kiện công khai mà không lặp theo suất diễn.
         mvc.perform(get("/api/events").param("size", "50"))

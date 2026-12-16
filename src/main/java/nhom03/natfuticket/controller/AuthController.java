@@ -131,6 +131,13 @@ public class AuthController {
                 .body(new MessageResponse("Đăng nhập thành công."));
     }
 
+    @PostMapping("/refresh")
+    public ResponseEntity<Void> refresh(HttpServletRequest request, HttpServletResponse response) {
+        String refreshToken = jwtService.getTokenFromCookie(request, "refresh_token");
+        cookieService.addAccessTokenCookie(response, authService.refreshAccessToken(refreshToken));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @GetMapping("/me")
     public ResponseEntity<MeResponse> me(Authentication authentication) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

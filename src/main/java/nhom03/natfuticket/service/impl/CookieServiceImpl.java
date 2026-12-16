@@ -26,8 +26,13 @@ public class CookieServiceImpl implements CookieService {
 
     @Override
     public void addTokenCookies(HttpServletResponse response, String accessToken, String refreshToken) {
-        addCookie(response, "access_token", accessToken, "/", Duration.ofMillis(accessTokenExpirationMs));
+        addAccessTokenCookie(response, accessToken);
         addCookie(response, "refresh_token", refreshToken, "/api/auth", Duration.ofMillis(refreshTokenExpirationMs));
+    }
+
+    @Override
+    public void addAccessTokenCookie(HttpServletResponse response, String accessToken) {
+        addCookie(response, "access_token", accessToken, "/", Duration.ofMillis(accessTokenExpirationMs));
     }
 
     @Override

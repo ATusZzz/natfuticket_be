@@ -22,6 +22,7 @@ public interface AuthService {
 
     LoginResponse login(LoginRequest request);
 
+    String refreshAccessToken(String refreshToken);
     MeResponse me(Long accountId);
 
     void logout(String refreshToken);
