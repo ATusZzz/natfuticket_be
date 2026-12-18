@@ -1,4 +1,4 @@
-name: Backend CI
+name: Backend CI/CD
 'on':
   pull_request:
     branches:
@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   group: backend-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   secret-scan:
     name: BE secret scan
@@ -51,6 +51,14 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Prepare Maven Wrapper
+        id: maven-bootstrap
+        run: bash .github/scripts/prepare_maven_wrapper.sh
       - name: Compile and analyze all production classes
         run: bash mvnw -B -ntp -Pci -DskipTests compile spotbugs:spotbugs
       - name: Report all findings and reject high-priority issues
@@ -134,6 +142,14 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Prepare Maven Wrapper
+        id: maven-bootstrap
+        run: bash .github/scripts/prepare_maven_wrapper.sh
       - name: Check Cloudinary configuration
         run: |
           for key in CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
@@ -155,7 +171,7 @@ jobs:
       - name: Run all tests, build and generate coverage
         run: bash mvnw -B -ntp -Pci -Dnatfu.test.database=true -Dnatfu.test.organizerbookings=true -Dnatfu.test.zonemap=true clean verify
       - name: Generate available JaCoCo reports
-        if: always()
+        if: ${{ !cancelled() && steps.maven-bootstrap.outcome == 'success' }}
         run: bash mvnw -B -ntp -Pci jacoco:report
       - name: Export whole-BE and core-module coverage (report only)
         if: always()
@@ -195,4 +211,66 @@ jobs:
         with:
           name: backend-package
           path: target/natfuticket-0.0.1-SNAPSHOT.jar
+          if-no-files-found: error
           retention-days: 14
+  deploy:
+    name: Deploy BE to Azure
+    needs: [secret-scan, static-analysis, test-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download JAR from this CI run
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: backend-package
+          path: deployment
+      - name: Check that the commit is still the head of develop
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "An updated develop commit is available. Skipping this deployment."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sign in to Azure using OIDC
+        if: steps.candidate.outputs.current == 'true'
+        uses: azure/login@eec3c95657c1536435858eda1f3ff5437fee8474
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the tested Spring Boot JAR
+        if: steps.candidate.outputs.current == 'true'
+        env:
+          AZURE_CORE_OUTPUT: none
+        run: |
+          az webapp deploy \
+            --resource-group rg-natfuticket \
+            --name natfuticket-api \
+            --src-path deployment/natfuticket-0.0.1-SNAPSHOT.jar \
+            --type jar \
+            --track-status true
+      - name: Verify the public API
+        if: steps.candidate.outputs.current == 'true'
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-all-errors \
+            --retry-delay 10 --retry-max-time 150 --max-time 10 \
+            --output "$RUNNER_TEMP/backend-smoke.json" \
+            'https://api.natfuticket.phucng.dev/api/events?page=0&size=1'
+          python3 - "$RUNNER_TEMP/backend-smoke.json" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding='utf-8') as response:
+              body = json.load(response)
+          if not isinstance(body.get('items'), list) or body.get('page') != 0:
+              raise SystemExit('Public event API returned an unexpected response')
+          PY
+          echo "Azure deployment verified for $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
