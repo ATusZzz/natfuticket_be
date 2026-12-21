@@ -3,8 +3,11 @@ package nhom03.natfuticket.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nhom03.natfuticket.dto.request.CreateBookingRequest;
+import nhom03.natfuticket.dto.request.VerifyCaptchaRequest;
+import nhom03.natfuticket.dto.response.BookingCaptchaResponse;
 import nhom03.natfuticket.dto.response.BookingResponse;
 import nhom03.natfuticket.security.CustomerUserDetails;
+import nhom03.natfuticket.service.BookingCaptchaService;
 import nhom03.natfuticket.service.BookingService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -15,11 +18,23 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class BookingController {
     private final BookingService service;
+    private final BookingCaptchaService captcha;
+
+    @PostMapping("/api/bookings/captcha/verify")
+    public ResponseEntity<BookingCaptchaResponse> verifyCaptcha(
+            @AuthenticationPrincipal CustomerUserDetails actor, @Valid @RequestBody VerifyCaptchaRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(captcha.verify(actor.getAccount().getAccountId(), request.showId(), request.token()));
+    }
 
     @PostMapping("/api/bookings")
     public ResponseEntity<BookingResponse> create(@AuthenticationPrincipal CustomerUserDetails actor,
-            @RequestHeader(value="Idempotency-Key",required=false) String key,@Valid @RequestBody CreateBookingRequest request) {
-        return response(service.create(actor.getAccount().getAccountId(),key,request));
+            @RequestHeader(value="Idempotency-Key",required=false) String key,
+            @RequestHeader(value="X-Booking-Captcha",required=false) String token,
+            @Valid @RequestBody CreateBookingRequest request) {
+        long accountId = actor.getAccount().getAccountId();
+        captcha.requireGrant(accountId, request.showId(), key, token);
+        return response(service.create(accountId,key,request));
     }
     @GetMapping("/api/bookings/by-request/{key}")
     public ResponseEntity<BookingResponse> byKey(@AuthenticationPrincipal CustomerUserDetails actor,@PathVariable String key) {
