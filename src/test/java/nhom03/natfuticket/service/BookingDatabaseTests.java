@@ -40,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BookingDatabaseTests {
     private final Map<String,String> fixtureSnapshots = new LinkedHashMap<>();
     @Autowired BookingService service;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean BookingCaptchaService captcha;
     @Autowired BookingExpirationService expiration;
     @Autowired BookingExpirationJob job;
     @Autowired EntityManager entityManager;
@@ -217,6 +218,8 @@ class BookingDatabaseTests {
                 get("/api/bookings/by-request/" + key()),
                 post("/api/bookings").with(csrf()).header("Idempotency-Key", key())
                         .contentType("application/json").content(mapper.writeValueAsString(request(1))),
+                post("/api/bookings/captcha/verify").with(csrf()).contentType("application/json")
+                        .content("{\"showId\":1,\"token\":\"fixture-challenge\"}"),
                 post("/api/bookings/NATFU-SECURITY/cancel").with(csrf())
         );
     }
@@ -255,9 +258,16 @@ class BookingDatabaseTests {
                 .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
                 .header("Idempotency-Key",key()).contentType("application/json").content(json.replace("0901234567","123")))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        org.mockito.Mockito.doThrow(new ResponseStatusException(
+                org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT, "Vui lòng xác minh CAPTCHA để đặt vé."))
+                .when(captcha).requireGrant(2000, 1, bookingKey, null);
+        mvc.perform(post("/api/bookings").with(actor).with(csrf()).header("Idempotency-Key", bookingKey)
+                .contentType("application/json").content(json)).andExpect(status().isUnprocessableContent());
+        assertEquals(0, held());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings").with(actor)
                 .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
-                .header("Idempotency-Key",bookingKey).contentType("application/json").content(json))
+                .header("Idempotency-Key",bookingKey).header("X-Booking-Captcha", "fixture-captcha-grant")
+                .contentType("application/json").content(json))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("PENDING"));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/users/bookings").with(actor).param("status","PENDING"))

@@ -111,7 +111,7 @@
         "nhom03.natfuticket.controller.AdminTransactionController",
         "nhom03.natfuticket.controller.PaymentController",
         "nhom03.natfuticket.controller.SePayWebhookController",
-        "nhom03.natfuticket.service.PaymentGatewaySelector",
+        "nhom03.natfuticket.service.impl.PaymentGatewaySelector",
         "nhom03.natfuticket.service.impl.AdminTransactionServiceImpl",
         "nhom03.natfuticket.service.impl.PaymentConfirmationServiceImpl",
         "nhom03.natfuticket.service.impl.PaymentServiceImpl",

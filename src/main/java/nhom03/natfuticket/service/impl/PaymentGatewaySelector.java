@@ -1,5 +1,6 @@
-package nhom03.natfuticket.service;
+package nhom03.natfuticket.service.impl;
 
+import nhom03.natfuticket.service.PaymentGateway;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;

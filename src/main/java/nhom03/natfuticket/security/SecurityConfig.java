@@ -99,7 +99,7 @@ public class SecurityConfig {
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
         configuration.setAllowedHeaders(
-                List.of("Content-Type", "Accept", "X-XSRF-TOKEN", "Idempotency-Key")
+                List.of("Content-Type", "Accept", "X-XSRF-TOKEN", "Idempotency-Key", "X-Booking-Captcha")
         );
         configuration.setAllowCredentials(true);
 
