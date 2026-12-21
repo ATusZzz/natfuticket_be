@@ -4,6 +4,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import nhom03.natfuticket.logging.RequestLoggingFilter;
 import nhom03.natfuticket.dto.response.ErrorResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -172,17 +173,16 @@ public class SecurityConfig {
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setHeader(SESSION_REQUIRED_HEADER, "true");
                             writeError(request, response, objectMapper, HttpStatus.UNAUTHORIZED,
+                                    "SESSION_REQUIRED",
                                     "Bạn cần đăng nhập hoặc phiên đăng nhập đã hết hiệu lực");
                         })
-                        .accessDeniedHandler((request, response, exception) ->
-                                writeError(request, response, objectMapper, HttpStatus.FORBIDDEN,
-                                        exception instanceof CsrfException
-                                                ? "CSRF token thiếu hoặc"
-                                                                              + " không hợp lệ"
-                                                                        : "Bạn không có quyền thực"
-                                                                              + " hiện thao tác"
-                                                                              + " này")
-                        )
+                        .accessDeniedHandler((request, response, exception) -> {
+                            boolean csrf = exception instanceof CsrfException;
+                            writeError(request, response, objectMapper, HttpStatus.FORBIDDEN,
+                                    csrf ? "CSRF_REJECTED" : "ACCESS_DENIED",
+                                    csrf ? "CSRF token thiếu hoặc không hợp lệ"
+                                            : "Bạn không có quyền thực hiện thao tác này");
+                        })
                 )
                 .authenticationProvider(
                         authenticationProvider(userDetailsService, passwordEncoder())
@@ -197,9 +197,16 @@ public class SecurityConfig {
             HttpServletResponse response,
             ObjectMapper objectMapper,
             HttpStatus status,
+            String reason,
             String message
     ) throws IOException {
-        log.warn("Security {} tại {}: {}", status.value(), request.getRequestURI(), message);
+        if (status == HttpStatus.UNAUTHORIZED
+                && (request.getContextPath() + "/api/auth/me").equals(request.getRequestURI())) {
+            log.debug("Kiểm tra phiên không thành công status=401 route=/api/auth/me");
+        } else {
+            log.warn("Kiểm tra bảo mật từ chối yêu cầu method={} status={} reason={}",
+                    RequestLoggingFilter.method(request), status.value(), reason);
+        }
 
         ErrorResponse errorResponse = new ErrorResponse(
                 Instant.now(),

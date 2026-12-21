@@ -27,8 +27,7 @@ import nhom03.natfuticket.service.TicketService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import nhom03.natfuticket.logging.TransactionLog;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -63,7 +62,10 @@ public class PaymentConfirmationServiceImpl implements PaymentConfirmationServic
                         n.amount(),
                         n.paidAt(),
                         n.rawPayload());
-        if (id == null) return new PaymentResult(null, null, false);
+        if (id == null) {
+            log.debug("Bỏ qua webhook đã xử lý reason=WEBHOOK_DUPLICATE");
+            return new PaymentResult(null, null, false);
+        }
         PaymentReceipt r = receipts.findById(id).orElseThrow();
         if (!config.getAccountNumber().equals(n.accountNumber())) return review(r, "WRONG_ACCOUNT");
         Long bookingId =
@@ -99,7 +101,7 @@ public class PaymentConfirmationServiceImpl implements PaymentConfirmationServic
         b.setStatus(BookingStatusEnum.CONFIRMED);
         b.setCancelReason(null);
         b.setCancelledAt(null);
-        sendEmailAfterCommit(b.getBookingId());
+        onPaymentCommitted(b.getBookingId(), id);
         return new PaymentResult(id, null, true);
     }
 
@@ -135,13 +137,23 @@ public class PaymentConfirmationServiceImpl implements PaymentConfirmationServic
     private PaymentResult review(PaymentReceipt r, String reason) {
         r.setStatus("REVIEW_REQUIRED");
         r.setReviewReason(reason);
+        Long receiptId = r.getReceiptId();
+        Long bookingId = r.getBooking() == null ? null : r.getBooking().getBookingId();
+        TransactionLog.afterCommit(() -> log.warn(
+                "Thanh toán cần đối soát receiptId={} bookingId={} reason={}", receiptId, bookingId, reason));
         return new PaymentResult(r.getReceiptId(), null, false);
     }
 
     private PaymentResult requireRefund(PaymentReceipt r, String reason) {
         r.setStatus("REFUND_REQUIRED");
         r.setReviewReason(reason);
-        return new PaymentResult(r.getReceiptId(), refunds.requestRefund(r, reason), false);
+        Long receiptId = r.getReceiptId();
+        Long refundId = refunds.requestRefund(r, reason);
+        Long bookingId = r.getBooking() == null ? null : r.getBooking().getBookingId();
+        TransactionLog.afterCommit(() -> log.warn(
+                "Thanh toán cần hoàn tiền receiptId={} bookingId={} refundId={} reason={}",
+                receiptId, bookingId, refundId, reason));
+        return new PaymentResult(receiptId, refundId, false);
     }
 
     private Payment saveSuccessfulPayment(Booking b, PaymentNotification n) {
@@ -166,22 +178,19 @@ public class PaymentConfirmationServiceImpl implements PaymentConfirmationServic
         saveSuccessfulPayment(b, null);
         tickets.issueTickets(b);
         b.setStatus(BookingStatusEnum.CONFIRMED);
-        sendEmailAfterCommit(id);
+        onPaymentCommitted(id, null);
     }
 
-    private void sendEmailAfterCommit(long id) {
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        try {
-                            email.sendPaymentConfirmationAsync(id);
-                        } catch (Exception ex) {
-                            bookings.saveEmailResult(
-                                    id, "FAILED", "EMAIL", "Chưa thể bắt đầu gửi email.");
-                            log.error("Không thể gửi xác nhận đơn {}", id, ex);
-                        }
-                    }
-                });
+    private void onPaymentCommitted(long id, Long receiptId) {
+        TransactionLog.afterCommit(() -> {
+            log.info("Đã xác nhận đơn và cấp vé bookingId={} receiptId={}", id, receiptId);
+            try {
+                email.sendPaymentConfirmationAsync(id);
+            } catch (Exception ex) {
+                log.error("Không thể bắt đầu gửi email xác nhận bookingId={} errorType={}",
+                        id, ex.getClass().getSimpleName());
+                bookings.saveEmailResult(id, "FAILED", "EMAIL", "Chưa thể bắt đầu gửi email.");
+            }
+        });
     }
 }

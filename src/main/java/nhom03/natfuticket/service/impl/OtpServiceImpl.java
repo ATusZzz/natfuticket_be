@@ -1,6 +1,7 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.enums.OtpPurposeEnum;
 import nhom03.natfuticket.service.OtpService;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +17,7 @@ import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OtpServiceImpl implements OtpService {
 
     private final StringRedisTemplate redisTemplate;
@@ -100,12 +102,14 @@ public class OtpServiceImpl implements OtpService {
         String savedAttempts = redisTemplate.opsForValue().get(attemptsKey);
 
         if (savedAttempts != null && Long.parseLong(savedAttempts) >= maxAttempts) {
+            log.debug("Xác thực OTP bị từ chối purpose={} reason=OTP_ATTEMPTS_EXCEEDED", purpose);
             throw otpAttemptsExceeded();
         }
 
         String savedOtp = redisTemplate.opsForValue().get(key);
 
         if (savedOtp == null) {
+            log.debug("Xác thực OTP bị từ chối purpose={} reason=OTP_EXPIRED_OR_MISSING", purpose);
             String message = purpose == OtpPurposeEnum.RESET_PASSWORD
                     ? "Mã OTP không còn hiệu lực. Vui lòng yêu cầu mã mới."
                     : "Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới.";
@@ -130,9 +134,11 @@ public class OtpServiceImpl implements OtpService {
         // Kiểm tra số lần thử = giới hạn -> xóa key
         if (attempts != null && attempts >= maxAttempts) {
             redisTemplate.delete(key);
+            log.warn("Xác thực OTP vượt giới hạn purpose={} reason=OTP_ATTEMPTS_EXCEEDED", purpose);
             throw otpAttemptsExceeded();
         }
 
+        log.debug("Xác thực OTP bị từ chối purpose={} reason=OTP_INVALID", purpose);
         return false;
     }
 

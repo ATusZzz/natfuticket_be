@@ -57,8 +57,8 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                     )
             );
         } catch (IOException | RuntimeException ex) {
-            log.error("Không thể xóa hình ảnh {} trên Cloudinary.",
-                    publicId, ex);
+            log.error("Không thể xóa hình ảnh dependency=CLOUDINARY errorType={}",
+                    ex.getClass().getSimpleName());
         }
     }
 
@@ -72,8 +72,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                         if (status == STATUS_ROLLED_BACK) {
                             delete(publicId);
                         } else if (status == STATUS_UNKNOWN) {
-                            log.warn("Không xác định được kết quả transaction, cần kiểm tra ảnh: {}",
-                                    publicId);
+                            log.warn("Cần kiểm tra ảnh dependency=CLOUDINARY reason=TRANSACTION_STATUS_UNKNOWN");
                         }
                     }
                 }

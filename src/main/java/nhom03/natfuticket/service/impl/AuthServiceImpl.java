@@ -14,6 +14,7 @@ import nhom03.natfuticket.enums.OtpPurposeEnum;
 import nhom03.natfuticket.dto.response.LoginResponse;
 import nhom03.natfuticket.dto.response.MeResponse;
 import nhom03.natfuticket.entity.RefreshToken;
+import nhom03.natfuticket.logging.TransactionLog;
 import nhom03.natfuticket.repository.RefreshTokenRepository;
 import nhom03.natfuticket.security.JwtService;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -93,6 +94,7 @@ public class AuthServiceImpl implements AuthService {
         );
 
         emailService.sendPasswordResetOtp(account.getEmail(), otp);
+        log.info("Đã gửi OTP đặt lại mật khẩu accountId={}", account.getAccountId());
         return new OtpResponse(
                 "Mã OTP đặt lại mật khẩu đã được gửi đến email của bạn.",
                 email,
@@ -140,6 +142,7 @@ public class AuthServiceImpl implements AuthService {
         accountRepository.saveAndFlush(account);
         refreshTokenRepository.deleteAllByAccountId(accountId);
 
+        TransactionLog.afterCommit(() -> log.info("Đã đổi mật khẩu và thu hồi phiên accountId={}", accountId));
         return new MessageResponse("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
     }
 
@@ -178,6 +181,7 @@ public class AuthServiceImpl implements AuthService {
                     @Override
                     public void afterCommit() {
                         deletePasswordResetOtp(email);
+                        log.info("Đã đặt lại mật khẩu và thu hồi phiên accountId={}", account.getAccountId());
                     }
                 }
         );
@@ -247,6 +251,8 @@ public class AuthServiceImpl implements AuthService {
         token.setExpiryDate(jwtService.extractClaims(refreshToken, false).getExpiration().toInstant());
         refreshTokenRepository.save(token);
 
+        TransactionLog.afterCommit(() -> log.info("Đăng nhập thành công accountId={} role={}",
+                account.getAccountId(), account.getRole()));
         return new LoginResponse(accessToken, refreshToken, null);
     }
 
@@ -313,6 +319,7 @@ public class AuthServiceImpl implements AuthService {
         account.setSessionVersion(account.getSessionVersion() + 1);
         accountRepository.save(account);
         refreshTokenRepository.deleteAllByAccountId(account.getAccountId());
+        TransactionLog.afterCommit(() -> log.info("Đã đăng xuất và thu hồi phiên accountId={}", account.getAccountId()));
     }
 
     @Override
@@ -388,6 +395,8 @@ public class AuthServiceImpl implements AuthService {
         );
 
         emailService.sendVerificationOtp(email, otp);
+        TransactionLog.afterCommit(() -> log.info("Đã đăng ký tài khoản chờ xác thực accountId={}",
+                account.getAccountId()));
 
         return new OtpResponse(
                 "Đăng ký thành công. Vui lòng kiểm tra email để xác thực.",
@@ -430,6 +439,7 @@ public class AuthServiceImpl implements AuthService {
                     @Override
                     public void afterCommit() {
                         deleteOtp(email);
+                        log.info("Đã xác thực tài khoản accountId={}", account.getAccountId());
                     }
                 }
         );
@@ -481,6 +491,7 @@ public class AuthServiceImpl implements AuthService {
         );
 
         emailService.sendVerificationOtp(email, otp);
+        log.debug("Đã gửi lại OTP xác thực accountId={}", account.getAccountId());
 
         return new OtpResponse(
                 "Đã gửi lại mã OTP đến email của bạn.",

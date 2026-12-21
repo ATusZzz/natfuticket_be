@@ -519,9 +519,12 @@ class SecurityTests {
             assertEquals(3, appender.list.size());
             for (var event : appender.list) {
                 assertEquals(ch.qos.logback.classic.Level.WARN, event.getLevel());
-                assertTrue(event.getFormattedMessage().contains("/api/private/"));
+                assertFalse(event.getFormattedMessage().contains("/api/private/"));
                 assertFalse(event.getFormattedMessage().contains(token.getValue()));
             }
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("reason=SESSION_REQUIRED"));
+            assertTrue(appender.list.get(1).getFormattedMessage().contains("reason=ACCESS_DENIED"));
+            assertTrue(appender.list.get(2).getFormattedMessage().contains("reason=CSRF_REJECTED"));
         } finally {
             logger.detachAppender(appender);
             appender.stop();

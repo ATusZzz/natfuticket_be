@@ -1,6 +1,7 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import nhom03.natfuticket.dto.request.TicketSearchRequest;
 import nhom03.natfuticket.dto.response.TicketDetailResponse;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TicketServiceImpl implements TicketService {
@@ -117,9 +119,12 @@ public class TicketServiceImpl implements TicketService {
     }
 
     private void validateQrEligibility(Ticket t) {
-        if (!"VALID".equals(resolveDisplayStatus(t)))
+        String status = resolveDisplayStatus(t);
+        if (!"VALID".equals(status)) {
+            log.debug("Từ chối cấp mã QR ticketId={} status={}", t.getTicketId(), status);
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Vé không còn hiệu lực để sử dụng mã QR.");
+        }
     }
 
     private String resolveDisplayStatus(Ticket t) {

@@ -94,7 +94,7 @@ class GlobalExceptionHandlerTests {
         assertEquals(path, response.path());
         assertNull(response.validationErrors());
         assertEquals(1, appender.list.size());
-        assertEquals(Level.WARN, appender.list.getFirst().getLevel());
+        assertEquals(status >= 500 ? Level.ERROR : Level.WARN, appender.list.getFirst().getLevel());
         assertTrue(appender.list.getFirst().getFormattedMessage().contains(path));
     }
 
