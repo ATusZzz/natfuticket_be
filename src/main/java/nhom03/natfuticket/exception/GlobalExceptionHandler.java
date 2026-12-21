@@ -23,12 +23,15 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static nhom03.natfuticket.logging.RequestLoggingFilter.route;
+
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleBusy(RuntimeException ex, HttpServletRequest request) {
+        log.debug("Không thể lấy khóa dữ liệu route={} reason=LOCK_CONTENTION", route(request));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(
                 Instant.now(),409,"Conflict","Hệ thống đang bận. Vui lòng thử lại cùng yêu cầu.",request.getRequestURI(),null));
     }
@@ -39,8 +42,7 @@ public class GlobalExceptionHandler {
         Map<String, String> validationErrors = new LinkedHashMap<>();
         ex.getConstraintViolations().forEach(violation -> validationErrors.putIfAbsent(
                 violation.getPropertyPath().toString(), violation.getMessage()));
-        log.warn("Dữ liệu không hợp lệ tại {}: các trường {}",
-                request.getRequestURI(), validationErrors.keySet());
+        log.warn("Dữ liệu không hợp lệ route={} invalidFields={}", route(request), validationErrors.size());
         ErrorResponse response = new ErrorResponse(Instant.now(), HttpStatus.BAD_REQUEST.value(),
                 HttpStatus.BAD_REQUEST.getReasonPhrase(), "Dữ liệu không hợp lệ.",
                 request.getRequestURI(), validationErrors);
@@ -62,7 +64,7 @@ public class GlobalExceptionHandler {
             status = HttpStatus.BAD_REQUEST;
             message = "Dữ liệu tải lên không hợp lệ hoặc thiếu thông tin hồ sơ.";
         }
-        log.warn("Lỗi upload tại {}: {}", request.getRequestURI(), ex.getClass().getSimpleName());
+        log.warn("Lỗi tải lên route={} errorType={}", route(request), ex.getClass().getSimpleName());
         ErrorResponse response = new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(),
                 message, request.getRequestURI(), null);
         return ResponseEntity.status(status).body(response);
@@ -72,7 +74,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBadCredentials(
             BadCredentialsException ex, HttpServletRequest request
     ) {
-        log.warn("Đăng nhập thất bại tại {}: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Đăng nhập thất bại route={} reason=INVALID_CREDENTIALS", route(request));
         ErrorResponse response = new ErrorResponse(
                 Instant.now(), HttpStatus.UNAUTHORIZED.value(),
                 HttpStatus.UNAUTHORIZED.getReasonPhrase(), ex.getMessage(),
@@ -95,8 +97,7 @@ public class GlobalExceptionHandler {
                 )
         );
 
-        log.warn("Dữ liệu không hợp lệ tại {}: các trường {}",
-                request.getRequestURI(), validationErrors.keySet());
+        log.warn("Dữ liệu không hợp lệ route={} invalidFields={}", route(request), validationErrors.size());
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),
@@ -115,7 +116,7 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException ex,
             HttpServletRequest request
     ) {
-        log.warn("JSON không hợp lệ tại {}", request.getRequestURI());
+        log.warn("JSON không hợp lệ route={}", route(request));
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),
@@ -139,8 +140,16 @@ public class GlobalExceptionHandler {
                 ? ex.getReason()
                 : status.getReasonPhrase();
 
-        log.warn("Lỗi {} tại {}: {}",
-                status.value(), request.getRequestURI(), message);
+        if (status.is5xxServerError()) {
+            Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+            log.error("API không xử lý được yêu cầu status={} route={} errorType={}",
+                    status.value(), route(request), cause.getClass().getSimpleName());
+        } else if (status == HttpStatus.FORBIDDEN || (status == HttpStatus.UNAUTHORIZED
+                && "/api/payments/sepay/webhook".equals(route(request)))) {
+            log.warn("Yêu cầu bị từ chối status={} route={}", status.value(), route(request));
+        } else {
+            log.debug("API từ chối yêu cầu status={} route={}", status.value(), route(request));
+        }
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),
@@ -159,8 +168,7 @@ public class GlobalExceptionHandler {
             UsernameNotFoundException ex,
             HttpServletRequest request
     ) {
-        log.warn("Không tìm thấy tài khoản tại {}: {}",
-                request.getRequestURI(), ex.getMessage());
+        log.warn("Không tìm thấy tài khoản route={} reason=ACCOUNT_NOT_FOUND", route(request));
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),
@@ -179,8 +187,7 @@ public class GlobalExceptionHandler {
             JwtException ex,
             HttpServletRequest request
     ) {
-        log.warn("JWT không hợp lệ tại {}: {}",
-                request.getRequestURI(), ex.getClass().getSimpleName());
+        log.warn("JWT không hợp lệ route={} errorType={}", route(request), ex.getClass().getSimpleName());
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),
@@ -199,8 +206,7 @@ public class GlobalExceptionHandler {
             IllegalArgumentException ex,
             HttpServletRequest request
     ) {
-        log.warn("Tham số không hợp lệ tại {}: {}",
-                request.getRequestURI(), ex.getMessage());
+        log.warn("Tham số không hợp lệ route={} errorType={}", route(request), ex.getClass().getSimpleName());
 
         ErrorResponse response = new ErrorResponse(
                 Instant.now(),

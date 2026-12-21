@@ -20,7 +20,8 @@ public class RefundDispatchService {
         try {
             refunds.executeRefund(refundId);
         } catch (Exception ex) {
-            log.error("Không thể khởi chạy hoàn tiền {}", refundId, ex);
+            log.error("Không thể khởi chạy hoàn tiền refundId={} errorType={}",
+                    refundId, ex.getClass().getSimpleName());
         }
     }
 }

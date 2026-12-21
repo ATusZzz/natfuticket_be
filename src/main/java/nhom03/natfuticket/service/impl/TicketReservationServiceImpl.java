@@ -1,6 +1,8 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import nhom03.natfuticket.logging.TransactionLog;
 import nhom03.natfuticket.repository.*;
 import nhom03.natfuticket.service.TicketReservationService;
 import org.springframework.stereotype.Service;
@@ -13,6 +15,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.util.List;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class TicketReservationServiceImpl implements TicketReservationService {
@@ -39,7 +42,10 @@ public class TicketReservationServiceImpl implements TicketReservationService {
             lockStock(line.getTicketTypeId());
             ticketTypes.changeReserved(line.getTicketTypeId(), -line.getQuantity());
         }
-        bookings.cancelOrder(bookingId, reason, time);
+        if (bookings.cancelOrder(bookingId, reason, time) == 1) {
+            TransactionLog.afterCommit(() -> log.info(
+                    "Đã giải phóng vé giữ chỗ bookingId={} reason={}", bookingId, reason));
+        }
     }
 
     @Override

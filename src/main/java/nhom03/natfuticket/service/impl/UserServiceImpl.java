@@ -1,9 +1,11 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.dto.request.UpdateProfileRequest;
 import nhom03.natfuticket.dto.response.UserProfileResponse;
 import nhom03.natfuticket.entity.User;
+import nhom03.natfuticket.logging.TransactionLog;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.service.UserAvatarService;
 import nhom03.natfuticket.service.UserService;
@@ -15,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final UserAvatarService userAvatarService;
@@ -35,6 +38,9 @@ public class UserServiceImpl implements UserService {
         user.setDateOfBirth(request.dateOfBirth());
         user.setGender(request.gender());
         userAvatarService.updateAvatar(user, avatar, request.removeAvatar());
+        String avatarAction = avatar != null ? "UPDATE" : request.removeAvatar() ? "REMOVE" : "NONE";
+        TransactionLog.afterCommit(() -> log.info("Đã cập nhật hồ sơ accountId={} avatarAction={}",
+                accountId, avatarAction));
         return toResponse(user);
     }
 

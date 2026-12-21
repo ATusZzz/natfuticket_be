@@ -68,13 +68,15 @@ public class EmailServiceImpl implements EmailService {
                     "application/pdf");
             mailSender.send(message);
             bookings.saveEmailResult(id, "SENT", null, null);
+            log.debug("Đã gửi email xác nhận bookingId={}", id);
         } catch (Exception ex) {
+            log.error("Gửi xác nhận đơn thất bại bookingId={} stage={} errorType={}",
+                    id, stage, ex.getClass().getSimpleName());
             bookings.saveEmailResult(
                     id,
                     "FAILED",
                     stage,
                     "Chưa thể gửi email xác nhận. Bạn vẫn có thể xem vé trong Vé của tôi.");
-            log.error("Gửi xác nhận đơn {} lỗi ở bước {}", id, stage, ex);
         }
     }
 

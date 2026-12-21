@@ -80,6 +80,9 @@ public class RefundServiceImpl implements RefundService {
                         status,
                         null,
                         "SePay đang giới hạn số request (HTTP 429). Hệ thống sẽ thử lại.");
+                if ("NEEDS_REVIEW".equals(status)) {
+                    log.warn("Hoàn tiền cần đối soát refundId={} reason=GATEWAY_RATE_LIMIT", id);
+                }
                 return;
             }
             boolean terminal =
@@ -91,12 +94,16 @@ public class RefundServiceImpl implements RefundService {
                     "Cổng thanh toán chưa hoàn tất yêu cầu (HTTP "
                             + ex.getStatusCode().value()
                             + ").");
+            log.warn("Cổng thanh toán từ chối hoàn tiền refundId={} status={} gatewayStatus={}",
+                    id, terminal ? "FAILED" : "NEEDS_REVIEW", ex.getStatusCode().value());
         } catch (Exception ex) {
             refunds.applyGatewayResult(
                     id,
                     "NEEDS_REVIEW",
                     null,
                     "Chưa xác định được kết quả hoàn tiền. Cần kiểm tra giao dịch gốc.");
+            log.error("Chưa xác định được kết quả hoàn tiền refundId={} errorType={}",
+                    id, ex.getClass().getSimpleName());
         }
     }
 
@@ -128,7 +135,12 @@ public class RefundServiceImpl implements RefundService {
                     case "pending" -> "PENDING";
                     default -> "NEEDS_REVIEW";
                 };
-        refunds.applyGatewayResult(id, status, result.refundId(), null);
+        int updated = refunds.applyGatewayResult(id, status, result.refundId(), null);
+        if (updated == 1 && "SUCCEEDED".equals(status)) {
+            log.info("Đã hoàn tiền refundId={}", id);
+        } else if (updated == 1 && !"PENDING".equals(status)) {
+            log.warn("Hoàn tiền cần kiểm tra refundId={} status={}", id, status);
+        }
         if ("SUCCEEDED".equals(status)) {
             completion.completeSuccessfulRefund(id);
             completeSandboxTransfer(id);
@@ -139,7 +151,8 @@ public class RefundServiceImpl implements RefundService {
         try {
             sandbox.completeRefundTransfer(id);
         } catch (Exception ex) {
-            log.error("Không thể hoàn tất chuyển tiền Sandbox cho refund {}; cần kiểm tra các bước chuyển.", id, ex);
+            log.error("Không thể hoàn tất chuyển tiền Sandbox refundId={} errorType={}",
+                    id, ex.getClass().getSimpleName());
         }
     }
 }

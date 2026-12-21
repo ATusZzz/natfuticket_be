@@ -60,7 +60,8 @@ public class UserAvatarServiceImpl implements UserAvatarService {
         try {
             return cloudinaryService.upload(avatar);
         } catch (RuntimeException ex) {
-            log.error("Không thể upload ảnh đại diện.", ex);
+            log.error("Không thể tải ảnh đại diện dependency=CLOUDINARY errorType={}",
+                    ex.getClass().getSimpleName());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Không thể tải ảnh lên. Vui lòng kiểm tra ảnh và thử lại.");
         }

@@ -1,10 +1,12 @@
 package nhom03.natfuticket.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.dto.BookingAmounts;
 import nhom03.natfuticket.dto.request.CreateBookingRequest;
 import nhom03.natfuticket.dto.response.BookingResponse;
 import nhom03.natfuticket.enums.BookingStatusEnum;
+import nhom03.natfuticket.logging.TransactionLog;
 import nhom03.natfuticket.repository.*;
 import nhom03.natfuticket.service.TicketReservationService;
 import nhom03.natfuticket.service.BookingService;
@@ -23,6 +25,7 @@ import static org.springframework.http.HttpStatus.*;
 import nhom03.natfuticket.service.PaymentConfirmationService;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 @Transactional
 public class BookingServiceImpl implements BookingService {
@@ -137,6 +140,10 @@ public class BookingServiceImpl implements BookingService {
         long id=repository.insert(userId,code,key,hash,request.contactName(),request.contactEmail(),request.contactPhone(),
                 now,expires,amounts.subtotal(),settings.getFeePercent(),amounts.fee());
         for (int i=0;i<stocks.size();i++) reservations.reserve(id,stocks.get(i),request.items().get(i).quantity());
+        int ticketCount = request.items().stream().mapToInt(CreateBookingRequest.Item::quantity).sum();
+        TransactionLog.afterCommit(() -> log.info(
+                "Đã tạo đơn đặt vé bookingId={} userId={} showId={} ticketCount={}",
+                id, userId, request.showId(), ticketCount));
         if (amounts.total().signum() == 0) confirmation.confirmFreeBooking(id);
         return detail(userId,code);
     }
