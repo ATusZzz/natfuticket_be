@@ -27,6 +27,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Locale;
 
 @Service
@@ -88,6 +90,8 @@ public class AdminEventServiceImpl implements AdminEventService {
                                                 show.getEndTime(),
                                                 show.getVenue().getName(),
                                                 show.getVenue().getAddress(),
+                                                show.getVenue().getVenueId(),
+                                                show.getVenue().getCapacity(),
                                                 show.getTicketTypes().stream()
                                                         .map(
                                                                 ticket ->
@@ -105,19 +109,34 @@ public class AdminEventServiceImpl implements AdminEventService {
                                                                                         .getSaleEndAt()))
                                                         .toList()))
                         .toList();
+        var logs = history.findTop50ByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc("EVENT", id);
+        var names = new HashMap<Long, String>();
+        var ids = logs.stream().map(log -> log.getActorAccountId()).distinct().toList();
+        if (!ids.isEmpty()) {
+            history.findActors(ids).forEach(actor -> names.put(actor.getActorId(), actor.getActorName()));
+        }
         var reviews =
-                history
-                        .findTop50ByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc("EVENT", id)
-                        .stream()
+                logs.stream()
                         .map(
                                 log ->
                                         new AdminEventDetailResponse.ReviewInfo(
                                                 log.getActorAccountId(),
+                                                names.get(log.getActorAccountId()),
                                                 log.getAfterValue(),
                                                 log.getReason(),
                                                 log.getCreatedAt()))
                         .toList();
-        return new AdminEventDetailResponse(response(event), shows, reviews);
+        var owner = event.getOrganizer();
+        var counts = new EnumMap<EventStatusEnum, Long>(EventStatusEnum.class);
+        repository.countOtherEvents(owner.getUserId(), id)
+                .forEach(row -> counts.put(row.getEventStatus(), row.getTotal()));
+        var organizer = new AdminEventDetailResponse.OrganizerInfo(
+                owner.getPhone(),
+                owner.getAccount().getCreatedAt(),
+                counts.getOrDefault(EventStatusEnum.COMPLETED, 0L),
+                counts.getOrDefault(EventStatusEnum.CANCELLED, 0L),
+                counts.getOrDefault(EventStatusEnum.REJECTED, 0L));
+        return new AdminEventDetailResponse(response(event), shows, reviews, organizer);
     }
 
     @Override

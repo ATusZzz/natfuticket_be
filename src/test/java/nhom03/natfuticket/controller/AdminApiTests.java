@@ -291,6 +291,27 @@ class AdminApiTests {
     }
 
     @Test
+    void eventProfileShowsOtherEventsAndReviewer() throws Exception {
+        long id = event();
+        jdbc.update("UPDATE users SET phone='0900000000' WHERE user_id=?", userId);
+        jdbc.update("INSERT INTO users(account_id, full_name) VALUES (?, 'Reviewer')", adminId);
+        jdbc.update("INSERT INTO events(organizer_id, category_id, title, slug, status) "
+                + "SELECT organizer_id, category_id, title, slug || '-other', 'COMPLETED' "
+                + "FROM events WHERE event_id=?", id);
+        mvc.perform(admin(patch("/api/admin/events/{id}/review", id))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"REJECTED\",\"reason\":\"Missing details\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(admin(get("/api/admin/events/{id}", id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.organizer.phone").value("0900000000"))
+                .andExpect(jsonPath("$.organizer.completed").value(1))
+                .andExpect(jsonPath("$.organizer.rejected").value(0))
+                .andExpect(jsonPath("$.history[0].actorName").value("Reviewer"));
+    }
+
+    @Test
     void approvePendingEventAuditsAndPreservesPublicVisibilityRules() throws Exception {
         long id = event();
         mvc.perform(get("/api/events/review-" + suffix)).andExpect(status().isNotFound());
