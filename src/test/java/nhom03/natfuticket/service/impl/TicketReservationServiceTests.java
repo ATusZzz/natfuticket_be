@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import nhom03.natfuticket.repository.*;
+import nhom03.natfuticket.service.HomepageCacheService;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -31,6 +32,32 @@ class TicketReservationServiceTests {
     lenient().when(stock.getAvailable()).thenReturn(available);
     when(types.findStockRow(id)).thenReturn(Optional.of(stock));
     return stock;
+  }
+
+  @Test
+  void onlyCrossingZeroChangesHomepageAvailability() {
+    var cache = mock(HomepageCacheService.class);
+    service.setHomepageCache(cache);
+    var row = stock(3, 5);
+    when(row.getPrice()).thenReturn(BigDecimal.TEN);
+    service.reserve(7, row, 3);
+    verifyNoInteractions(cache);
+    service.reserve(8, stockWithPrice(3, 2), 2);
+    verify(cache).inventoryChanged();
+    doReturn(List.of(line(3, 2))).when(details).findLines(8);
+    stock(3, 0);
+    service.release(8, "EXPIRED", Instant.now());
+    verify(cache, times(2)).inventoryChanged();
+    stock(3, 2);
+    when(types.sellAvailable(3, 2)).thenReturn(1);
+    assertTrue(service.recoverExpiredReservation(8));
+    verify(cache, times(3)).inventoryChanged();
+  }
+
+  private BookingStockRow stockWithPrice(long id, int available) {
+    BookingStockRow row = stock(id, available);
+    when(row.getPrice()).thenReturn(BigDecimal.TEN);
+    return row;
   }
 
   @Test

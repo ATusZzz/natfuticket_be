@@ -1,5 +1,9 @@
 package nhom03.natfuticket.service.impl;
 
+import lombok.Setter;
+import nhom03.natfuticket.service.HomepageCacheService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import lombok.RequiredArgsConstructor;
 
 import nhom03.natfuticket.dto.request.AdminEventReviewRequest;
@@ -30,6 +34,9 @@ import java.util.Locale;
 @PreAuthorize("hasRole('ADMIN')")
 @Transactional(readOnly = true)
 public class AdminEventServiceImpl implements AdminEventService {
+    @Setter(onMethod_ = @Autowired)
+    private HomepageCacheService homepageCache = HomepageCacheService.DISABLED;
+
     private final AdminEventRepository repository;
     private final AdminAuditLogRepository history;
     private final AdminAuditService audit;
@@ -133,6 +140,7 @@ public class AdminEventServiceImpl implements AdminEventService {
                 request.reason(),
                 "PENDING_REVIEW",
                 decision.name());
+        if (decision == EventStatusEnum.PUBLISHED) homepageCache.publicationChanged();
         return response(event);
     }
 

@@ -9,6 +9,7 @@ import nhom03.natfuticket.entity.*;
 import nhom03.natfuticket.enums.*;
 import nhom03.natfuticket.repository.*;
 import nhom03.natfuticket.service.EventRefundService;
+import nhom03.natfuticket.service.HomepageCacheService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -114,6 +115,8 @@ class OrganizerStaffAndCancellationTests {
 
     @Test
     void cancellationChangesEligibleShowsAndRequestsRefundsOnce() {
+        var cache = mock(HomepageCacheService.class);
+        service.setHomepageCache(cache);
         Show scheduled = show(ShowStatusEnum.SCHEDULED), completed = show(ShowStatusEnum.COMPLETED), cancelled = show(ShowStatusEnum.CANCELLED);
         when(shows.findAllByEventId(11L)).thenReturn(List.of(scheduled, completed, cancelled));
         when(refunds.requestRefundsForCancelledEvent(11L)).thenReturn(2);
@@ -127,6 +130,7 @@ class OrganizerStaffAndCancellationTests {
         verify(shows, never()).save(completed);
         verify(shows, never()).save(cancelled);
         verify(refunds).requestRefundsForCancelledEvent(11L);
+        verify(cache).publicationChanged();
     }
 
     @Test
