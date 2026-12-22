@@ -106,6 +106,8 @@ jobs:
       TZ: Asia/Ho_Chi_Minh
       SPRING_CONFIG_IMPORT: ''
       DB_URL: jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte
+      # Each cached Spring test context keeps its own pool on the same PostgreSQL server.
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
       DB_USERNAME: natfu_verify
       DB_PASSWORD: ''
       CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
