@@ -569,6 +569,309 @@ class AdminApiTests {
         }
     }
 
+    private static final String PAYOUTS = "/api/admin/payouts";
+
+    private long payoutEvent() {
+        long id = event();
+        jdbc.update("UPDATE events SET status='PUBLISHED' WHERE event_id=?", id);
+        long show = reportShow(id);
+        jdbc.update(
+                "UPDATE shows SET start_time=now()-interval '5 days', end_time=now()-interval '4"
+                    + " days' WHERE show_id=?",
+                show);
+        long order = booking("CONFIRMED");
+        jdbc.update(
+                "UPDATE bookings SET"
+                    + " platform_fee_percent=5,platform_fee_amount=5000,total_amount=105000 WHERE"
+                    + " booking_id=?",
+                order);
+        addTicket(order, show, 500);
+        addTicket(order, show, 500);
+        payment(order, "SUCCESS", 105000, "2025-10-10T00:00:00Z");
+        jdbc.update(
+                "INSERT INTO"
+                    + " event_payment_infos(event_id,bank_name,account_holder_name,account_number)"
+                    + " VALUES (?,'TEST','TEST BTC','00123456789')",
+                id);
+        return id;
+    }
+
+    private tools.jackson.databind.JsonNode payoutPost(String path, Object body) throws Exception {
+        return mapper.readTree(
+                mvc.perform(
+                                admin(post(PAYOUTS + path))
+                                        .with(csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(mapper.writeValueAsBytes(body)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray());
+    }
+
+    private tools.jackson.databind.JsonNode payoutPreview(long event) throws Exception {
+        return mapper.readTree(
+                mvc.perform(admin(get(PAYOUTS + "/events/" + event)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray());
+    }
+
+    private tools.jackson.databind.JsonNode createPayout(long event) throws Exception {
+        return payoutPost(
+                "",
+                java.util.Map.of(
+                        "eventId", event, "preview", payoutPreview(event).get("preview").asText()));
+    }
+
+    @Test
+    void payoutWorkflowUsesOriginalFeesAndRecordsExactlyOneTransfer() throws Exception {
+        long event = payoutEvent();
+        mvc.perform(admin(get(PAYOUTS).param("status", "READY").param("q", suffix)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results.items[0].netAmount").value(100000))
+                .andExpect(jsonPath("$.results.items[0].accountNumber").doesNotExist());
+        var created = createPayout(event);
+        assertEquals(1000, created.get("ticketsSold").asInt());
+        assertTrue(created.get("accountNumber") == null || created.get("accountNumber").isNull());
+        String path = "/" + created.at("/item/payoutId").asLong();
+        var started =
+                payoutPost(path + "/start", java.util.Map.of("revision", created.get("revision")));
+        assertEquals("00123456789", started.get("accountNumber").asText());
+        var payload = new java.util.HashMap<String, Object>();
+        payload.put("revision", started.get("revision"));
+        payload.put("actualAmount", 99999);
+        payload.put("bankTransactionCode", "TEST-" + suffix);
+        payload.put("transferredAt", java.time.Instant.now().toString());
+        payload.put("verified", true);
+        mvc.perform(
+                        admin(post(PAYOUTS + path + "/confirm"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(mapper.writeValueAsBytes(payload)))
+                .andExpect(status().isConflict());
+        payload.put("actualAmount", 100000);
+        assertEquals(
+                "COMPLETED", payoutPost(path + "/confirm", payload).at("/item/status").asText());
+        assertEquals(3, payoutPost(path + "/confirm", payload).get("history").size());
+        mvc.perform(admin(get(PAYOUTS + "/export").param("q", suffix)))
+                .andExpect(status().isOk())
+                .andExpect(
+                        content().string(org.hamcrest.Matchers.containsString("NATFUP" + event)));
+    }
+
+    @Test
+    void payoutBlocksChangedRecipientAndDuplicateStart() throws Exception {
+        long id = payoutEvent();
+        var p = createPayout(id);
+        String path = "/" + p.at("/item/payoutId").asLong();
+        var start = java.util.Map.of("revision", p.get("revision"));
+        var active = payoutPost(path + "/start", start);
+        mvc.perform(
+                        admin(post(PAYOUTS + path + "/start"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(mapper.writeValueAsBytes(start)))
+                .andExpect(status().isConflict());
+        jdbc.update(
+                "UPDATE event_payment_infos SET account_number='00002222' WHERE event_id=?", id);
+        assertFalse(payoutPreview(id).at("/item/blockedReason").isNull());
+        var reset =
+                payoutPost(
+                        path + "/reset",
+                        java.util.Map.of(
+                                "revision",
+                                active.get("revision"),
+                                "verified",
+                                true,
+                                "reason",
+                                "Chưa chuyển tiền"));
+        var rejected =
+                payoutPost(
+                        path + "/reject",
+                        java.util.Map.of(
+                                "revision", reset.get("revision"), "reason", "Chờ xác minh"));
+        var reopened =
+                payoutPost(
+                        path + "/reopen",
+                        java.util.Map.of(
+                                "revision",
+                                rejected.get("revision"),
+                                "preview",
+                                rejected.get("preview"),
+                                "reason",
+                                "Đã kiểm tra"));
+        assertEquals("PENDING", reopened.at("/item/status").asText());
+    }
+
+    @Test
+    void payoutRejectsMissingBankAndUnauthorizedRequests() throws Exception {
+        long id = payoutEvent();
+        jdbc.update("DELETE FROM event_payment_infos WHERE event_id=?", id);
+        assertEquals("BLOCKED", payoutPreview(id).at("/item/status").asText());
+        mvc.perform(get(PAYOUTS).cookie(customerCookie)).andExpect(status().isForbidden());
+        mvc.perform(admin(post(PAYOUTS)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        admin(post(PAYOUTS))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void payoutPreviewExpiresWhenBankChangesAndDuplicatePaymentsAreBlocked() throws Exception {
+        long id = payoutEvent();
+        var preview = payoutPreview(id).get("preview");
+        jdbc.update(
+                "UPDATE event_payment_infos SET account_number='0123456789' WHERE event_id=?", id);
+        mvc.perform(
+                        admin(post(PAYOUTS))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        mapper.writeValueAsBytes(
+                                                java.util.Map.of(
+                                                        "eventId", id, "preview", preview))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").exists());
+        long booking =
+                jdbc.queryForObject(
+                        "SELECT booking_id FROM bookings WHERE user_id=?", Long.class, userId);
+        payment(booking, "SUCCESS", 105000, "2025-10-11T00:00:00Z");
+        assertEquals("BLOCKED", payoutPreview(id).at("/item/status").asText());
+        mvc.perform(
+                        admin(
+                                get(PAYOUTS)
+                                        .param("status", "CANDIDATE")
+                                        .param("q", suffix)
+                                        .param("from", "2020-01-01")
+                                        .param("to", "2099-12-31")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blocked").value(1));
+    }
+
+    @Test
+    void payoutExcludesRefundedOrdersAndRejectsReusedBankReference() throws Exception {
+        long id = payoutEvent();
+        long show =
+                jdbc.queryForObject("SELECT show_id FROM shows WHERE event_id=?", Long.class, id);
+        long refunded = booking("REFUNDED");
+        addTicket(refunded, show, 1000);
+        payment(refunded, "SUCCESS", 100000, "2025-10-10T00:00:00Z");
+        var created = createPayout(id);
+        assertEquals(100000, created.get("refunded").asInt());
+        assertEquals(100000, created.at("/item/netAmount").asInt());
+        String path = "/" + created.at("/item/payoutId").asLong();
+        var started =
+                payoutPost(path + "/start", java.util.Map.of("revision", created.get("revision")));
+        String reference = "TX-" + suffix;
+        jdbc.update(
+                """
+INSERT INTO payouts(event_id,payout_code,total_revenue,platform_fee,net_amount,status,bank_transaction_code,transferred_at)
+SELECT event_id,?,100,0,100,'COMPLETED',?,now() FROM events e
+WHERE e.event_id<>? AND NOT EXISTS (SELECT 1 FROM payouts p WHERE p.event_id=e.event_id)
+ORDER BY event_id LIMIT 1
+""",
+                reference,
+                reference,
+                id);
+        var input =
+                java.util.Map.of(
+                        "revision",
+                        started.get("revision"),
+                        "bankTransactionCode",
+                        reference,
+                        "actualAmount",
+                        100000,
+                        "transferredAt",
+                        java.time.Instant.now().toString(),
+                        "verified",
+                        true);
+        mvc.perform(
+                        admin(post(PAYOUTS + path + "/confirm"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(mapper.writeValueAsBytes(input)))
+                .andExpect(status().isConflict());
+        assertEquals("PROCESSING", payoutPreview(id).at("/item/status").asText());
+    }
+
+    @Test
+    void payoutWaitsForLastShowAndBlocksOutstandingRefunds() throws Exception {
+        long id = payoutEvent();
+        long last = reportShow(id);
+        mvc.perform(admin(get(PAYOUTS + "/events/" + id))).andExpect(status().isNotFound());
+        jdbc.update(
+                "UPDATE shows SET start_time=now()-interval '1 day', end_time=now()-interval '1"
+                    + " hour' WHERE show_id=?",
+                last);
+        assertEquals("BLOCKED", payoutPreview(id).at("/item/status").asText());
+        jdbc.update("UPDATE shows SET status='CANCELLED' WHERE show_id=?", last);
+        assertEquals("READY", payoutPreview(id).at("/item/status").asText());
+        jdbc.update(
+                """
+INSERT INTO payment_receipts(provider,provider_transaction_id,amount,paid_at,status,raw_payload,received_at,booking_id)
+SELECT 'TEST',?,105000,now(),'REFUND_REQUIRED','{}',now(),booking_id FROM bookings WHERE user_id=?
+""",
+                suffix,
+                userId);
+        assertEquals("BLOCKED", payoutPreview(id).at("/item/status").asText());
+    }
+
+    @Autowired nhom03.natfuticket.service.AdminPayoutService payoutService;
+
+    @Test
+    @Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void payoutOnlyOneAdminCanStartTransfer() throws Exception {
+        long second = account("payout-" + suffix + "@test.invalid", "ADMIN");
+        long id = payoutEvent();
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var gate = new java.util.concurrent.CountDownLatch(1);
+        try {
+            var p = createPayout(id);
+            long pid = p.at("/item/payoutId").asLong();
+            var cmd =
+                    new nhom03.natfuticket.dto.request.AdminPayoutRequest.Decision(
+                            p.get("revision").asLong(), null, null, null);
+            var first =
+                    executor.submit(
+                            concurrent(
+                                    gate, () -> payoutService.decide(pid, "start", cmd, adminId)));
+            var other =
+                    executor.submit(
+                            concurrent(
+                                    gate, () -> payoutService.decide(pid, "start", cmd, second)));
+            gate.countDown();
+            int a = first.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            int b = other.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(200, 409), java.util.Set.of(a, b));
+            assertEquals(a == 200, payoutPreview(id).get("canProcess").asBoolean());
+        } finally {
+            executor.shutdownNow();
+            jdbc.update("DELETE FROM payouts WHERE event_id=?", id);
+            jdbc.update("DELETE FROM event_payment_infos WHERE event_id=?", id);
+            jdbc.update(
+                    "DELETE FROM payments WHERE booking_id IN (SELECT booking_id FROM bookings"
+                        + " WHERE user_id=?)",
+                    userId);
+            jdbc.update(
+                    "DELETE FROM booking_details WHERE booking_id IN (SELECT booking_id FROM"
+                        + " bookings WHERE user_id=?)",
+                    userId);
+            jdbc.update("DELETE FROM bookings WHERE user_id=?", userId);
+            jdbc.update(
+                    "DELETE FROM ticket_types WHERE show_id IN (SELECT show_id FROM shows WHERE"
+                        + " event_id=?)",
+                    id);
+            jdbc.update("DELETE FROM shows WHERE event_id=?", id);
+            cleanCommittedFixtures(second, id);
+        }
+    }
+
     private long booking(String status) {
         return jdbc.queryForObject(
                 "INSERT INTO"
@@ -979,7 +1282,37 @@ VALUES (?,?,200,20,180,'COMPLETED','2000-02-01T10:00:00Z','2000-02-29T12:00:00Z'
                 .andExpect(jsonPath("$.daily[0].platformRevenue").value(30))
                 .andExpect(jsonPath("$.weekly[0].platformRevenue").value(30))
                 .andExpect(jsonPath("$.monthly[0].platformRevenue").value(30))
-                .andExpect(jsonPath("$.settlements.length()").value(3));
+                .andExpect(jsonPath("$.settlements.length()").value(3))
+                .andExpect(jsonPath("$.eventReconciliations.length()").value(3))
+                .andExpect(jsonPath("$.eventReconciliations[0].platformRevenue").value(10))
+                .andExpect(jsonPath("$.eventReconciliations[0].paidToOrganizer").value(990))
+                .andExpect(jsonPath("$.eventReconciliations[0].pendingPayout").value(-1000))
+                .andExpect(jsonPath("$.eventReconciliations[1].pendingPayout").value(-20))
+                .andExpect(jsonPath("$.eventReconciliations[2].ticketsSold").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[2].netGmv").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[2].platformRevenue").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[2].paidToOrganizer").value(960))
+                .andExpect(jsonPath("$.eventReconciliations[2].pendingPayout").value(-960));
+
+        for (String type : new String[] {"summary_by_event", "transaction_details"}) {
+            var response =
+                    mvc.perform(
+                                    admin(get("/api/admin/revenue/export"))
+                                            .param("type", type)
+                                            .param("startDate", "2001-01-02")
+                                            .param("endDate", "2001-01-02"))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse();
+            String csv = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
+            assertTrue(csv.startsWith("\uFEFF"));
+            if (type.equals("summary_by_event")) {
+                assertEquals(4, csv.lines().count());
+                assertTrue(csv.contains(",960.00,-960.00,"));
+            } else {
+                assertEquals(1, csv.lines().count());
+            }
+        }
     }
 
     private java.util.concurrent.Callable<Integer> concurrent(
