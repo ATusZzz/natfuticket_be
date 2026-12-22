@@ -114,6 +114,10 @@ public class AdminUserServiceImpl implements AdminUserService {
     public AdminUserResponse changeRole(Long id, AdminUserRoleRequest request, Long actorId) {
         Account target = lockTarget(id, actorId);
         if (target.getRole() == request.role()) return response(target);
+        if (request.role() == RoleEnum.STAFF || target.getRole() == RoleEnum.STAFF) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Tài khoản nhân viên gắn với một sự kiện. Nhà tổ chức quản lý tài khoản này tại sự kiện.");
+        }
         if (request.role() != RoleEnum.ADMIN) ensureAdministratorRemains(target);
         if (request.role() == RoleEnum.ADMIN && !Boolean.TRUE.equals(target.getIsEmailVerified())) {
             throw new ResponseStatusException(

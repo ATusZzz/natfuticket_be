@@ -499,7 +499,8 @@ public class EventServiceImpl implements EventService {
     public CheckInProgressResponse getCheckInProgress(Long eventId, Long organizerUserId) {
         Event event=eventRepository.findById(eventId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy sự kiện."));
         if(!event.getOrganizer().getUserId().equals(organizerUserId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Bạn không có quyền xem tiến độ soát vé của sự kiện này.");
-        var totals=organizerStatisticsRepository.findCheckInTotals(eventId); long valid=totals.getValidTickets()==null?0:totals.getValidTickets(); long checked=totals.getCheckedInTickets()==null?0:totals.getCheckedInTickets(); return new CheckInProgressResponse(valid,checked,Math.max(0,valid-checked),valid==0?0:(int)Math.round(checked*100.0/valid));
+        var totals = organizerStatisticsRepository.findCheckInTotals(eventId);
+        return CheckInProgressResponse.of(totals.getValidTickets(), totals.getCheckedInTickets());
     }
 
     @Override

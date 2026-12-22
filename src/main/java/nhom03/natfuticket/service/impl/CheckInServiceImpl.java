@@ -9,10 +9,12 @@ import lombok.RequiredArgsConstructor;
 import nhom03.natfuticket.dto.request.CheckInRequest;
 import nhom03.natfuticket.dto.response.CheckInResponse;
 import nhom03.natfuticket.entity.Ticket;
+import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.enums.RoleEnum;
+import nhom03.natfuticket.enums.ShowStatusEnum;
 import nhom03.natfuticket.enums.TicketStatusEnum;
 import nhom03.natfuticket.repository.AccountRepository;
-import nhom03.natfuticket.repository.StaffAssignmentRepository;
+import nhom03.natfuticket.service.StaffEventService;
 import nhom03.natfuticket.repository.TicketRepository;
 import nhom03.natfuticket.service.CheckInService;
 import nhom03.natfuticket.service.TicketQrService;
@@ -27,15 +29,26 @@ public class CheckInServiceImpl implements CheckInService {
     private static final ZoneId EVENT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final TicketRepository tickets;
     private final AccountRepository accounts;
-    private final StaffAssignmentRepository assignments;
+    private final StaffEventService staffEvents;
     private final TicketQrService ticketQr;
 
     @Override
     @Transactional
     public CheckInResponse checkIn(CheckInRequest request, Long accountId) {
-        Ticket ticket = resolveTicket(request);
         var account = accounts.findById(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ."));
+        if (account.getRole() == RoleEnum.STAFF) {
+            var assigned = staffEvents.requireAssignedEvent(accountId);
+            if (!assigned.getEventId().equals(request.eventId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không được phân công cho sự kiện này.");
+            }
+            if (request.showId() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng chọn suất diễn trước khi soát vé.");
+            }
+        } else if (account.getRole() != RoleEnum.ORGANIZER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền soát vé.");
+        }
+        Ticket ticket = resolveTicket(request);
         var event = ticket.getShow().getEvent();
         if (!event.getEventId().equals(request.eventId())
                 || request.showId() != null && !ticket.getShow().getShowId().equals(request.showId())) {
@@ -45,9 +58,12 @@ public class CheckInServiceImpl implements CheckInService {
                 && !event.getOrganizer().getAccount().getAccountId().equals(accountId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền soát vé của sự kiện này.");
         }
-        if (account.getRole() == RoleEnum.STAFF
-                && assignments.findByEvent_EventIdAndAccount_AccountId(event.getEventId(), accountId).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn chưa được phân công cho sự kiện này.");
+        if (event.getStatus() != EventStatusEnum.PUBLISHED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sự kiện không mở soát vé.");
+        }
+        if (ticket.getShow().getStatus() == ShowStatusEnum.CANCELLED
+                || ticket.getShow().getStatus() == ShowStatusEnum.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Suất diễn đã hủy hoặc đã kết thúc.");
         }
         if (event.getStartDate() != null && LocalDate.now(EVENT_ZONE).isBefore(event.getStartDate().atZone(EVENT_ZONE).toLocalDate()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ có thể soát vé từ ngày diễn ra sự kiện.");
