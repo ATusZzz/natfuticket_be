@@ -1,5 +1,9 @@
 package nhom03.natfuticket.service.impl;
 
+import lombok.Setter;
+import nhom03.natfuticket.service.HomepageCacheService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.HashSet;
@@ -23,8 +27,10 @@ import org.springframework.web.util.UriUtils;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class HeroBannerServiceImpl implements HeroBannerService {
+    @Setter(onMethod_ = @Autowired)
+    private HomepageCacheService homepageCache = HomepageCacheService.DISABLED;
+
     private static final int LIMIT = 20;
     private final HeroBannerRepository hero;
     private final BannerRepository banners;
@@ -33,6 +39,7 @@ public class HeroBannerServiceImpl implements HeroBannerService {
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
     public AdminPageResponse<HeroEventResponse> upcoming(String query, int page, int size) {
         if (page < 0 || page > 100000 || size < 1 || size > 50 || query.length() > 160) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc sự kiện không hợp lệ.");
@@ -44,12 +51,17 @@ public class HeroBannerServiceImpl implements HeroBannerService {
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
     public List<HeroSelectionResponse> selected() {
         return hero.selected();
     }
 
     @Override
     public List<PublicBannerResponse> visible() {
+        return homepageCache.banners(this::loadVisible);
+    }
+
+    private List<PublicBannerResponse> loadVisible() {
         List<PublicBannerResponse> selected = hero.visible();
         return selected.isEmpty() ? hero.fallback() : selected;
     }
@@ -83,6 +95,7 @@ public class HeroBannerServiceImpl implements HeroBannerService {
         banners.saveAndFlush(banner);
         audit.record(actorId, "BANNER", banner.getId(), "SELECT_HERO_EVENT",
                 "Đưa sự kiện lên trang chủ", before, link);
+        homepageCache.invalidateAfterCommit(HomepageCacheService.Section.BANNERS);
     }
 
     @Override
@@ -106,6 +119,7 @@ public class HeroBannerServiceImpl implements HeroBannerService {
         banners.flush();
         audit.record(actorId, "BANNER", request.order().get(0), "REORDER_HERO_EVENTS",
                 "Sắp xếp sự kiện trên trang chủ", current.toString(), request.order().toString());
+        homepageCache.invalidateAfterCommit(HomepageCacheService.Section.BANNERS);
     }
 
     private boolean usableCover(String url) {
@@ -131,5 +145,6 @@ public class HeroBannerServiceImpl implements HeroBannerService {
         banners.saveAndFlush(banner);
         audit.record(actorId, "BANNER", bannerId, "REMOVE_HERO_EVENT",
                 "Gỡ sự kiện khỏi trang chủ", banner.getTargetUrl(), "enabled=false");
+        homepageCache.invalidateAfterCommit(HomepageCacheService.Section.BANNERS);
     }
 }

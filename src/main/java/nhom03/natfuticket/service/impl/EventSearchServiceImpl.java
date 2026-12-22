@@ -1,5 +1,9 @@
 package nhom03.natfuticket.service.impl;
 
+import lombok.Setter;
+import nhom03.natfuticket.service.HomepageCacheService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import nhom03.natfuticket.dto.request.EventSearchRequest;
 import nhom03.natfuticket.dto.response.EventSearchResponse;
 import nhom03.natfuticket.repository.EventRepository;
@@ -8,7 +12,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.text.Normalizer;
@@ -20,6 +23,9 @@ import java.util.Locale;
 
 @Service
 public class EventSearchServiceImpl implements EventSearchService {
+    @Setter(onMethod_ = @Autowired)
+    private HomepageCacheService homepageCache = HomepageCacheService.DISABLED;
+
 
     private final EventRepository eventRepository;
     private final ZoneId eventZone;
@@ -33,8 +39,11 @@ public class EventSearchServiceImpl implements EventSearchService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public EventSearchResponse search(EventSearchRequest request) {
+        return homepageCache.events(request, () -> loadResults(request));
+    }
+
+    private EventSearchResponse loadResults(EventSearchRequest request) {
         LocalDate from = parseDay(request.from(), "Ngày bắt đầu");
         LocalDate to = parseDay(request.to(), "Ngày kết thúc");
 
