@@ -979,7 +979,37 @@ VALUES (?,?,200,20,180,'COMPLETED','2000-02-01T10:00:00Z','2000-02-29T12:00:00Z'
                 .andExpect(jsonPath("$.daily[0].platformRevenue").value(30))
                 .andExpect(jsonPath("$.weekly[0].platformRevenue").value(30))
                 .andExpect(jsonPath("$.monthly[0].platformRevenue").value(30))
-                .andExpect(jsonPath("$.settlements.length()").value(3));
+                .andExpect(jsonPath("$.settlements.length()").value(3))
+                .andExpect(jsonPath("$.eventReconciliations.length()").value(3))
+                .andExpect(jsonPath("$.eventReconciliations[0].platformRevenue").value(10))
+                .andExpect(jsonPath("$.eventReconciliations[0].paidToOrganizer").value(990))
+                .andExpect(jsonPath("$.eventReconciliations[0].pendingPayout").value(-1000))
+                .andExpect(jsonPath("$.eventReconciliations[1].pendingPayout").value(-20))
+                .andExpect(jsonPath("$.eventReconciliations[2].ticketsSold").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[2].netGmv").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[2].platformRevenue").value(0))
+                .andExpect(jsonPath("$.eventReconciliations[2].paidToOrganizer").value(960))
+                .andExpect(jsonPath("$.eventReconciliations[2].pendingPayout").value(-960));
+
+        for (String type : new String[] {"summary_by_event", "transaction_details"}) {
+            var response =
+                    mvc.perform(
+                                    admin(get("/api/admin/revenue/export"))
+                                            .param("type", type)
+                                            .param("startDate", "2001-01-02")
+                                            .param("endDate", "2001-01-02"))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse();
+            String csv = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
+            assertTrue(csv.startsWith("\uFEFF"));
+            if (type.equals("summary_by_event")) {
+                assertEquals(4, csv.lines().count());
+                assertTrue(csv.contains(",960.00,-960.00,"));
+            } else {
+                assertEquals(1, csv.lines().count());
+            }
+        }
     }
 
     private java.util.concurrent.Callable<Integer> concurrent(

@@ -209,17 +209,25 @@ SELECT (SELECT COALESCE(SUM(platform_fee), 0) FROM fees) AS "recordedPlatformFee
 ), event_sales AS (
     SELECT event_id, SUM(sold) AS sold, SUM(net_gmv) AS net_gmv
     FROM booking_tickets GROUP BY event_id
+), period_events AS (
+    SELECT event_id FROM event_sales
+    UNION SELECT event_id FROM fees
+    UNION SELECT event_id FROM transfers
 )
 SELECT e.event_id AS "eventId", e.title AS "eventName", u.full_name AS "organizerName",
-       e.status AS "eventStatus", sales.sold AS "ticketsSold", sales.net_gmv AS "netGmv",
+       e.status AS "eventStatus", COALESCE(sales.sold, 0) AS "ticketsSold",
+       COALESCE(sales.net_gmv, 0) AS "netGmv",
        COALESCE(f.platform_fee, 0) AS "platformRevenue",
        COALESCE(t.net_amount, 0) AS "paidToOrganizer"
-FROM event_sales sales
-JOIN events e ON e.event_id = sales.event_id
+FROM period_events pe
+JOIN events e ON e.event_id = pe.event_id
 JOIN users u ON u.user_id = e.organizer_id
-LEFT JOIN fees f ON f.event_id = e.event_id
-LEFT JOIN transfers t ON t.event_id = e.event_id
-ORDER BY sales.net_gmv DESC, e.event_id
+LEFT JOIN event_sales sales ON sales.event_id = pe.event_id
+LEFT JOIN (SELECT event_id, SUM(platform_fee) AS platform_fee FROM fees GROUP BY event_id) f
+    ON f.event_id = pe.event_id
+LEFT JOIN (SELECT event_id, SUM(net_amount) AS net_amount FROM transfers GROUP BY event_id) t
+    ON t.event_id = pe.event_id
+ORDER BY "netGmv" DESC, e.event_id
 """,
             nativeQuery = true)
     List<EventTotals> eventReconciliations(
