@@ -33,6 +33,8 @@ public class PlatformMaintenanceFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/admin/")
                 || path.equals("/api/admin")
                 || path.equals("/api/platform-config")
+                // SePay still signs notifications for orders placed before maintenance.
+                || ("POST".equals(request.getMethod()) && path.equals("/api/payments/sepay/webhook"))
                 || "OPTIONS".equals(request.getMethod());
     }
 

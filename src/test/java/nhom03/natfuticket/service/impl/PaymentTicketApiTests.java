@@ -18,7 +18,30 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class PaymentTicketApiTests extends PaymentDatabaseFixture {
   @Test
+  void maintenanceAllowsOnlyVerifiedSePayNotificationsAndStillBlocksCustomers() throws Exception {
+    Boolean previous =
+        jdbc.queryForObject(
+            "SELECT maintenance_mode FROM system_settings WHERE settings_id=1", Boolean.class);
+    try {
+      jdbc.update("UPDATE system_settings SET maintenance_mode=true WHERE settings_id=1");
+      mvc.perform(get("/api/events")).andExpect(status().isServiceUnavailable());
+      mvc.perform(get("/api/users/transactions").with(user(actor(accountId, RoleEnum.CUSTOMER))))
+          .andExpect(status().isServiceUnavailable());
+      mvc.perform(post("/api/bookings").with(user(actor(accountId, RoleEnum.CUSTOMER))).with(csrf()))
+          .andExpect(status().isServiceUnavailable());
+      rejectUnsignedWebhook();
+      confirmSignedWebhookTwice();
+    } finally {
+      jdbc.update("UPDATE system_settings SET maintenance_mode=? WHERE settings_id=1", previous);
+    }
+  }
+
+  @Test
   void signedWebhookWithoutLoginConfirmsOnceAndCanBeReplayed() throws Exception {
+    confirmSignedWebhookTwice();
+  }
+
+  private void confirmSignedWebhookTwice() throws Exception {
     // Kiểm tra: webhook có chữ ký hợp lệ không cần đăng nhập và không cấp vé trùng.
     String timestamp = Long.toString(Instant.now().getEpochSecond());
     String paidAt =
@@ -170,6 +193,10 @@ class PaymentTicketApiTests extends PaymentDatabaseFixture {
 
   @Test
   void unsignedWebhookIsRejectedWithoutSessionAndWithoutDbWrites() throws Exception {
+    rejectUnsignedWebhook();
+  }
+
+  private void rejectUnsignedWebhook() throws Exception {
     // Kiểm tra: webhook không cần phiên đăng nhập nhưng bắt buộc chữ ký đúng.
     mvc.perform(post("/api/payments/sepay/webhook").contentType("application/json").content("{}"))
         .andExpect(status().isUnauthorized());
