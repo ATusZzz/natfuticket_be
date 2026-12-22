@@ -898,6 +898,45 @@ VALUES (?,?,200,20,180,'COMPLETED','2000-02-01T10:00:00Z','2000-02-29T12:00:00Z'
     }
 
     @Test
+    void eventSearchAndProfileIncludeScheduledTickets() throws Exception {
+        long id = event();
+        addTicket(booking("CONFIRMED"), reportShow(id), 2);
+        mvc.perform(admin(get("/api/admin/events"))
+                        .param("q", " REVIEW " + suffix + " ")
+                        .param("status", "PENDING_REVIEW"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(id));
+        mvc.perform(admin(get("/api/admin/events/{id}", id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shows[0].name").value("Show"))
+                .andExpect(jsonPath("$.shows[0].ticketTypes[0].totalQuantity").value(100));
+    }
+
+    @Test
+    void transactionFiltersUseBookingCodeMethodAndVietnamDay() throws Exception {
+        long bookingId = booking("CONFIRMED");
+        addTicket(bookingId, reportShow(event()), 2);
+        String code = jdbc.queryForObject(
+                "SELECT booking_code FROM bookings WHERE booking_id=?", String.class, bookingId);
+        long id = payment(bookingId, "SUCCESS", 200, "2024-02-28T17:00:00Z");
+        payment(bookingId, "FAILED", 200, "2024-02-29T17:00:00Z");
+        mvc.perform(admin(get("/api/admin/transactions"))
+                        .param("q", code).param("method", "VNPAY")
+                        .param("from", "2024-02-29").param("to", "2024-02-29"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(id));
+        mvc.perform(admin(get("/api/admin/transactions")).param("q", code).param("method", "OTHER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(admin(get("/api/admin/transactions/{id}", id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.items[0].eventTitle").value("Review " + suffix));
+    }
+
+    @Test
     void transactionSearchAndDetailDoNotExposeGatewayPayload() throws Exception {
         long id = payment(booking("CONFIRMED"), "SUCCESS", 123000, "2099-01-02T00:00:00Z");
         jdbc.update(
