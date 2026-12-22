@@ -6,7 +6,7 @@
 -- Tài khoản chưa xác thực: unverified@natfu.test
 
 -- Schema public trống: khởi tạo bảng và dữ liệu mẫu.
--- NATFU đã có bảng phân công: chỉ nâng cấp ràng buộc Staff, không nạp lại dữ liệu.
+-- Với cơ sở dữ liệu hiện có, chỉ nâng cấp cấu trúc và giữ dữ liệu.
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL search_path TO public;
@@ -670,5 +670,82 @@ BEGIN
     END IF;
     ALTER TABLE public.staff_assignments ADD CONSTRAINT uq_staff_assignments_account UNIQUE (account_id);
 END $upgrade_staff$;
+
+-- Nâng cấp cột theo dõi email nhắc bổ sung thông tin nhận tiền và chỉ mục cho Scheduled Job.
+-- Giữ nguyên toàn bộ dữ liệu hiện có; đánh dấu SKIPPED cho các sự kiện lịch sử đã kết thúc để không gửi hàng loạt email.
+DO $upgrade_payment_info_reminder$
+DECLARE
+    first_install BOOLEAN;
+BEGIN
+    LOCK TABLE public.events IN ACCESS EXCLUSIVE MODE;
+    SELECT NOT EXISTS (
+        SELECT 1 FROM pg_attribute WHERE attrelid = 'public.events'::regclass
+        AND attname = 'payment_info_reminder_status' AND NOT attisdropped
+    ) INTO first_install;
+
+    ALTER TABLE public.events
+        ADD COLUMN IF NOT EXISTS payment_info_reminder_status VARCHAR(20),
+        ADD COLUMN IF NOT EXISTS payment_info_reminder_sent_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_info_reminder_attempts INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS payment_info_reminder_next_retry_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_info_reminder_claimed_at TIMESTAMPTZ;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.events'::regclass
+          AND conname = 'ck_events_payment_reminder_status'
+    ) THEN
+        ALTER TABLE public.events
+            ADD CONSTRAINT ck_events_payment_reminder_status
+            CHECK (payment_info_reminder_status IS NULL OR payment_info_reminder_status IN ('PENDING', 'PROCESSING', 'SENT', 'SKIPPED', 'FAILED'));
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.events'::regclass
+          AND conname = 'ck_events_payment_reminder_attempts'
+    ) THEN
+        ALTER TABLE public.events
+            ADD CONSTRAINT ck_events_payment_reminder_attempts
+            CHECK (payment_info_reminder_attempts >= 0);
+    END IF;
+
+    CREATE INDEX IF NOT EXISTS ix_events_published_completion
+        ON public.events (event_id)
+        WHERE status = 'PUBLISHED';
+
+    CREATE INDEX IF NOT EXISTS ix_events_payment_reminder_queue
+        ON public.events (payment_info_reminder_status, payment_info_reminder_next_retry_at, event_id)
+        WHERE payment_info_reminder_status IN ('PENDING', 'PROCESSING');
+
+    CREATE INDEX IF NOT EXISTS ix_shows_event_active_end
+        ON public.shows (event_id, end_time DESC)
+        WHERE status <> 'CANCELLED';
+
+    -- Chạy lại tệp SQL không được bỏ qua sự kiện mới kết thúc đang chờ job.
+    IF NOT first_install THEN
+        RETURN;
+    END IF;
+
+    -- Đánh dấu các sự kiện lịch sử đã kết thúc (COMPLETED hoặc PUBLISHED đã qua suất diễn cuối không bị hủy)
+    -- để không gửi email nhắc bổ sung tài khoản hàng loạt khi triển khai tính năng lần đầu.
+    UPDATE public.events e
+    SET payment_info_reminder_status = 'SKIPPED'
+    WHERE e.payment_info_reminder_status IS NULL
+      AND (
+          e.status = 'COMPLETED'
+          OR (
+              e.status = 'PUBLISHED'
+              AND EXISTS (
+                  SELECT 1 FROM public.shows s
+                  WHERE s.event_id = e.event_id AND s.status <> 'CANCELLED'
+              )
+              AND (
+                  SELECT MAX(s.end_time) FROM public.shows s
+                  WHERE s.event_id = e.event_id AND s.status <> 'CANCELLED'
+              ) <= CURRENT_TIMESTAMP
+          )
+      );
+END $upgrade_payment_info_reminder$;
 
 COMMIT;

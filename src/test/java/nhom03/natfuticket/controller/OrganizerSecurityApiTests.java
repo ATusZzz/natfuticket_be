@@ -1,7 +1,9 @@
 package nhom03.natfuticket.controller;
 
+import java.time.Instant;
 import java.util.List;
 import nhom03.natfuticket.dto.response.CreateEventResponse;
+import nhom03.natfuticket.dto.response.OrganizerPaymentInfoResponse;
 import nhom03.natfuticket.entity.Account;
 import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
@@ -45,6 +47,7 @@ class OrganizerSecurityApiTests {
     private AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
     private EventService events;
+    private OrganizerPaymentInfoService paymentInfos;
     private CheckInService checkIn;
 
     @BeforeAll
@@ -60,10 +63,11 @@ class OrganizerSecurityApiTests {
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         events = context.getBean(EventService.class);
+        paymentInfos = context.getBean(OrganizerPaymentInfoService.class);
         checkIn = context.getBean(CheckInService.class);
     }
 
-    @BeforeEach void resetMocks() { reset(events, checkIn); }
+    @BeforeEach void resetMocks() { reset(events, paymentInfos, checkIn); }
     @AfterAll void close() { context.close(); }
 
     @Test
@@ -140,6 +144,65 @@ class OrganizerSecurityApiTests {
         verify(events, times(2)).createEvent(argThat(request -> "https://example.test/banner.png".equals(request.bannerUrl())), eq(17L));
     }
 
+    @Test
+    void paymentInfoEndpointsEnforceOrganizerRoleCsrfValidationAndNoStoreHeader() throws Exception {
+        String path = "/api/organizer/events/21/payment-info";
+        String validBody = """
+                {"bankName":"Vietcombank","accountHolderName":"NGUYỄN VĂN A","accountNumber":"001234567890"}
+                """;
+
+        // Guest -> 401
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(validBody))
+                .andExpect(status().isUnauthorized());
+
+        // Non-ORGANIZER roles (CUSTOMER, STAFF, ADMIN) -> 403
+        for (RoleEnum role : List.of(RoleEnum.CUSTOMER, RoleEnum.STAFF, RoleEnum.ADMIN)) {
+            mvc.perform(get(path).with(actor(role))).andExpect(status().isForbidden());
+            mvc.perform(put(path).with(actor(role)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(validBody))
+                    .andExpect(status().isForbidden());
+        }
+
+        // ORGANIZER PUT without CSRF -> 403
+        mvc.perform(put(path).with(actor(RoleEnum.ORGANIZER)).contentType(MediaType.APPLICATION_JSON).content(validBody))
+                .andExpect(status().isForbidden());
+
+        // Validation failures -> 400 (non-digits, hyphens, letters, blank)
+        for (String invalidBody : List.of(
+                validBody.replace("\"001234567890\"", "1234567890"),
+                "{\"bankName\":\"Vietcombank\",\"accountHolderName\":\"NGUYEN VAN A\",\"accountNumber\":\"123ABC456\"}",
+                "{\"bankName\":\"Vietcombank\",\"accountHolderName\":\"NGUYEN VAN A\",\"accountNumber\":\"123-456-789\"}",
+                "{\"bankName\":\"   \",\"accountHolderName\":\"NGUYEN VAN A\",\"accountNumber\":\"00123456\"}",
+                "{\"bankName\":\"Vietcombank\",\"accountHolderName\":\"   \",\"accountNumber\":\"00123456\"}")) {
+            mvc.perform(put(path).with(actor(RoleEnum.ORGANIZER)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(invalidBody))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(paymentInfos);
+
+        // ORGANIZER GET & PUT succeed with Cache-Control: no-store
+        var response = new OrganizerPaymentInfoResponse(
+                21L, "COMPLETED", Instant.parse("2026-12-20T15:00:00Z"),
+                Instant.parse("2026-12-22T15:00:00Z"),
+                new OrganizerPaymentInfoResponse.PaymentInfoData(
+                        "Vietcombank", "NGUYỄN VĂN A", "001234567890", Instant.parse("2026-12-21T10:00:00Z")),
+                null, true);
+        when(paymentInfos.getPaymentInfo(21L, 17L)).thenReturn(response);
+        when(paymentInfos.upsertPaymentInfo(eq(21L), any(), eq(17L))).thenReturn(response);
+
+        mvc.perform(get(path).with(actor(RoleEnum.ORGANIZER)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.paymentInfo.accountNumber").value("001234567890"))
+                .andExpect(jsonPath("$.editable").value(true));
+
+        mvc.perform(put(path).with(actor(RoleEnum.ORGANIZER)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(validBody))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.paymentInfo.accountNumber").value("001234567890"));
+    }
+
     private static RequestPostProcessor actor(RoleEnum role) {
         Account account = new Account(); account.setAccountId(7L); account.setRole(role); account.setEmail("test@example.invalid");
         User user = new User(); user.setUserId(17L); user.setAccount(account); account.setUser(user);
@@ -153,6 +216,7 @@ class OrganizerSecurityApiTests {
     static class TestConfig {
         @Bean AccountRepository accounts() { return mock(AccountRepository.class); }
         @Bean EventService events() { return mock(EventService.class); }
+        @Bean OrganizerPaymentInfoService paymentInfos() { return mock(OrganizerPaymentInfoService.class); }
         @Bean CheckInService checkIn() { return mock(CheckInService.class); }
         @Bean EventSearchService search() { return mock(EventSearchService.class); }
         @Bean EventDetailService details() { return mock(EventDetailService.class); }

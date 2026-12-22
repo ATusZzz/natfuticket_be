@@ -37,13 +37,17 @@ import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.enums.RoleEnum;
 import nhom03.natfuticket.enums.BookingStatusEnum;
 import nhom03.natfuticket.enums.ImageTypeEnum;
+import nhom03.natfuticket.enums.PayoutStatusEnum;
 import nhom03.natfuticket.enums.ShowStatusEnum;
 import nhom03.natfuticket.repository.CategoryRepository;
 import nhom03.natfuticket.repository.AccountRepository;
+import nhom03.natfuticket.repository.EventPaymentInfoRepository;
+import nhom03.natfuticket.repository.PayoutRepository;
 import nhom03.natfuticket.repository.StaffAssignmentRepository;
 import nhom03.natfuticket.repository.EventRepository;
 import nhom03.natfuticket.repository.ImageRepository;
 import nhom03.natfuticket.repository.ShowRepository;
+import nhom03.natfuticket.repository.ShowRepository.EventLastShowEndRow;
 import nhom03.natfuticket.repository.ShowRepository.OrganizerShowSummaryRow;
 import nhom03.natfuticket.repository.TicketTypeQuantityRow;
 import nhom03.natfuticket.repository.TicketTypeRepository;
@@ -54,6 +58,7 @@ import nhom03.natfuticket.repository.OrganizerStatisticsRepository;
 import nhom03.natfuticket.repository.OrganizerBookingRepository;
 import nhom03.natfuticket.repository.UserRepository;
 import nhom03.natfuticket.repository.VenueRepository;
+import nhom03.natfuticket.service.EventCompletionRules;
 import nhom03.natfuticket.service.EventService;
 import nhom03.natfuticket.service.EventRefundService;
 import nhom03.natfuticket.util.SlugUtils;
@@ -106,6 +111,8 @@ public class EventServiceImpl implements EventService {
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
     private final StaffAssignmentRepository staffAssignmentRepository;
+    private final EventPaymentInfoRepository eventPaymentInfoRepository;
+    private final PayoutRepository payoutRepository;
     private final EventRefundService eventRefunds;
     private final ObjectMapper objectMapper;
 
@@ -250,12 +257,12 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional(readOnly = true)
     public List<OrganizerEventResponse> getOrganizerEvents(Long organizerUserId, EventStatusEnum status) {
-        List<Event> events = eventRepository.findByOrganizerAndStatus(organizerUserId, status);
+        var events = eventRepository.findByOrganizerAndStatus(organizerUserId, status);
         if (events.isEmpty()) {
             return List.of();
         }
 
-        List<Long> eventIds = events.stream().map(Event::getEventId).toList();
+        List<Long> eventIds = events.stream().map(EventRepository.OrganizerEventRow::getEventId).toList();
         List<OrganizerShowSummaryRow> summaries = showRepository.findSummariesByEventIds(eventIds);
 
         Map<Long, List<OrganizerShowSummaryRow>> showsByEvent = new HashMap<>();
@@ -263,8 +270,16 @@ public class EventServiceImpl implements EventService {
             showsByEvent.computeIfAbsent(row.getEventId(), ignored -> new ArrayList<>()).add(row);
         }
 
+        Map<Long, Instant> lastActiveShowEndByEvent = new HashMap<>();
+        for (EventLastShowEndRow row : showRepository.findLastActiveShowEndTimes(eventIds)) {
+            lastActiveShowEndByEvent.put(row.getEventId(), row.getEndedAt());
+        }
+        Set<Long> eventsWithValidPaymentInfo = new HashSet<>(
+                eventPaymentInfoRepository.findEventIdsWithValidPaymentInfo(eventIds));
+
+        Instant now = Instant.now();
         List<OrganizerEventResponse> responses = new ArrayList<>(events.size());
-        for (Event event : events) {
+        for (var event : events) {
             List<OrganizerShowSummaryRow> eventShows = showsByEvent.getOrDefault(event.getEventId(), List.of());
             String venueName = eventShows.isEmpty() ? null : eventShows.get(0).getVenueName();
             String city = eventShows.isEmpty() ? null : eventShows.get(0).getCity();
@@ -278,6 +293,16 @@ public class EventServiceImpl implements EventService {
                     revenue = revenue.add(row.getRevenue());
                 }
             }
+            Instant lastActiveShowEnd = lastActiveShowEndByEvent.get(event.getEventId());
+            PayoutStatusEnum payoutStatus = event.getPayoutStatus();
+            boolean canCheckIn = event.getStatus() == EventStatusEnum.PUBLISHED
+                    && eventShows.stream().anyMatch(show -> EventCompletionRules.canScanShow(
+                            show.getShowStatus(), show.getEndTime(), now));
+            boolean canCancel = EventCompletionRules.canCancel(event.getStatus(), lastActiveShowEnd, payoutStatus, now);
+            boolean canAccessPaymentInfo =
+                    EventCompletionRules.hasEffectivelyEnded(event.getStatus(), lastActiveShowEnd, now);
+            boolean hasPaymentInfo = canAccessPaymentInfo && eventsWithValidPaymentInfo.contains(event.getEventId());
+
             responses.add(new OrganizerEventResponse(
                     event.getEventId(),
                     event.getSlug(),
@@ -285,14 +310,20 @@ public class EventServiceImpl implements EventService {
                     event.getThumbnailUrl(),
                     event.getStartDate(),
                     event.getEndDate(),
+                    lastActiveShowEnd,
                     event.getStatus().name(),
-                    event.getCategory() != null ? event.getCategory().getName() : null,
+                    event.getCategoryName(),
                     venueName,
                     city,
                     totalTickets,
                     soldTickets,
                     revenue,
                     eventShows.size(),
+                    canCheckIn,
+                    canCancel,
+                    canAccessPaymentInfo,
+                    hasPaymentInfo,
+                    canAccessPaymentInfo && payoutStatus != null ? payoutStatus.name() : null,
                     event.getCreatedAt(),
                     event.getUpdatedAt()
             ));
@@ -362,11 +393,12 @@ public class EventServiceImpl implements EventService {
         List<TicketSalesStatusResponse.ShowTicketSalesStatus> shows = new ArrayList<>();
         for (Show show : showRepository.findAllByEventId(eventId)) {
             shows.add(new TicketSalesStatusResponse.ShowTicketSalesStatus(
-                    show.getShowId(), show.getShowName(), show.getStartTime(), show.getVenue().getName(),
+                    show.getShowId(), show.getShowName(), show.getStartTime(), show.getEndTime(),
+                    show.getStatus(), show.getVenue().getName(),
                     ticketTypesByShow.getOrDefault(show.getShowId(), List.of())
             ));
         }
-        return new TicketSalesStatusResponse(eventId, shows);
+        return new TicketSalesStatusResponse(eventId, event.getTitle(), event.getStatus(), event.getStartDate(), shows);
     }
 
     private static String resolveTicketSalesStatus(Instant saleStartAt, Instant saleEndAt, long remaining, Instant now) {
@@ -516,6 +548,8 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional
     public CancelEventResponse cancelEvent(Long eventId, CancelEventRequest request, Long organizerUserId) {
+        // Lock events row first to serialize cleanly against EventCompletionJob and concurrent cancellations.
+        eventRepository.lockEventForUpdate(eventId);
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
@@ -533,11 +567,30 @@ public class EventServiceImpl implements EventService {
                     "Không thể hủy sự kiện đã kết thúc (COMPLETED) hoặc đã bị hủy (CANCELLED).");
         }
 
+        // Chặn hủy sự kiện đã thực sự kết thúc theo suất diễn cuối không bị hủy (kể cả khi Scheduler chưa chạy).
+        if (event.getStatus() == EventStatusEnum.PUBLISHED) {
+            Instant lastActiveShowEnd = showRepository.findLastActiveShowEndTime(eventId);
+            if (EventCompletionRules.hasEffectivelyEnded(event.getStatus(), lastActiveShowEnd, Instant.now())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Sự kiện đã kết thúc và không thể hủy.");
+            }
+        }
+
+        // Admin also locks the event before creating or changing a payout.
+        if (payoutRepository.existsByEvent_EventIdAndStatusNot(eventId, PayoutStatusEnum.REJECTED)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Không thể hủy sự kiện đã có phiếu đang chờ, đang xử lý hoặc đã thanh toán.");
+        }
+
         String cleanReason = request.reason().trim();
 
         // Main Flow 4: Cập nhật Event = CANCELLED và ngừng mở bán.
         boolean wasPublished = event.getStatus() == EventStatusEnum.PUBLISHED;
         event.setStatus(EventStatusEnum.CANCELLED);
+        event.setPaymentInfoReminderStatus("SKIPPED");
+        event.setPaymentInfoReminderNextRetryAt(null);
+        event.setPaymentInfoReminderClaimedAt(null);
         eventRepository.save(event);
 
         // Main Flow 5: Cập nhật các Show phù hợp (chưa COMPLETED / chưa CANCELLED) sang CANCELLED.

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Bổ sung thông tin nhận tiền | NATFU Ticket</title>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer { padding: 16px 8px !important; }
+      .content { padding: 26px 20px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#F6F4EF;color:#20252B;font-family:'Be Vietnam Pro',Arial,'Segoe UI',Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">Sự kiện "{{eventName}}" đã kết thúc. Vui lòng bổ sung thông tin tài khoản ngân hàng để đối soát doanh thu.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F6F4EF;">
+    <tr>
+      <td class="outer" align="center" style="padding:36px 16px;">
+        <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#FFFFFF;border:1px solid #E2DED5;border-radius:20px;border-collapse:separate;overflow:hidden;">
+          <tr>
+            <td style="height:5px;background:#C94932;font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td class="content" style="padding:32px 36px 30px;">
+              <p style="margin:0 0 18px;text-align:center;font-size:26px;line-height:32px;font-weight:800;letter-spacing:-0.5px;color:#C94932;">NATFU Ticket</p>
+              <p style="margin:0 0 26px;text-align:center;">
+                <span style="display:inline-block;padding:9px 18px;border:1px solid #C94932;border-radius:20px;background:#C94932;color:#FFFFFF;font-size:12px;line-height:18px;font-weight:800;letter-spacing:0.6px;">SỰ KIỆN CỦA BẠN ĐÃ KẾT THÚC</span>
+              </p>
+
+              <p style="margin:0 0 14px;font-size:15px;line-height:25px;color:#20252B;">Xin chào <strong>{{organizerName}}</strong>,</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:25px;color:#414A52;">Cảm ơn bạn đã đồng hành cùng NATFU Ticket trong quá trình tổ chức sự kiện.</p>
+              <p style="margin:0;font-size:15px;line-height:25px;color:#414A52;">Sự kiện <strong>"{{eventName}}"</strong> của bạn đã kết thúc. Để chúng tôi có thể thực hiện đối soát và thanh toán doanh thu sự kiện, vui lòng bổ sung thông tin tài khoản ngân hàng của bạn.</p>
+
+              <!-- Event Summary Card -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;background:#F6F4EF;border:1px solid #E2DED5;border-radius:14px;">
+                <tr>
+                  <td style="padding:20px 22px;">
+                    <p style="margin:0 0 14px;color:#A93624;font-size:11px;line-height:16px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">THÔNG TIN SỰ KIỆN</p>
+
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="padding:0 0 12px;">
+                          <p style="margin:0 0 3px;font-size:12px;line-height:18px;color:#68727C;">Tên sự kiện</p>
+                          <p style="margin:0;font-size:16px;line-height:24px;font-weight:700;color:#20252B;">{{eventName}}</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:10px 0 12px;border-top:1px solid #E2DED5;">
+                          <p style="margin:0 0 3px;font-size:12px;line-height:18px;color:#68727C;">Thời gian kết thúc</p>
+                          <p style="margin:0;font-size:14px;line-height:22px;font-weight:700;color:#20252B;">{{eventEndTime}}</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:10px 0 12px;border-top:1px solid #E2DED5;">
+                          <p style="margin:0 0 3px;font-size:12px;line-height:18px;color:#68727C;">Trạng thái nhận tiền</p>
+                          <p style="margin:0;font-size:14px;line-height:22px;font-weight:700;color:#A93624;">Chưa bổ sung thông tin tài khoản</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:10px 0 0;border-top:1px solid #E2DED5;">
+                          <p style="margin:0 0 3px;font-size:12px;line-height:18px;color:#68727C;">Thời điểm sớm nhất có thể lập phiếu đối soát</p>
+                          <p style="margin:0;font-size:14px;line-height:22px;font-weight:700;color:#20252B;">{{eligiblePayoutTime}}</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Primary CTA -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:26px;">
+                <tr>
+                  <td align="center">
+                    <a class="cta-btn" href="{{paymentInfoUrl}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 28px;border-radius:12px;background:#C94932;color:#FFFFFF;font-size:14px;line-height:20px;font-weight:800;text-decoration:none;letter-spacing:0.3px;">BỔ SUNG THÔNG TIN NHẬN TIỀN</a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Notes Section -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:26px;background:#FAE8E1;border:1px solid #F0CFC3;border-radius:12px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <p style="margin:0 0 10px;color:#A93624;font-size:12px;line-height:18px;font-weight:800;letter-spacing:0.8px;">LƯU Ý</p>
+                    <p style="margin:0 0 10px;font-size:13px;line-height:21px;color:#414A52;">Quá trình đối soát được thực hiện sau tối thiểu <strong>{{waitHours}} giờ</strong> kể từ thời điểm kết thúc suất diễn cuối cùng, khi sự kiện đáp ứng đầy đủ các điều kiện thanh toán.</p>
+                    <p style="margin:0 0 10px;font-size:13px;line-height:21px;color:#414A52;">Vui lòng kiểm tra kỹ tên ngân hàng, tên chủ tài khoản và số tài khoản trước khi lưu.</p>
+                    <p style="margin:0 0 10px;font-size:13px;line-height:21px;color:#414A52;">Thông tin nhận tiền sẽ được khóa chỉnh sửa khi phiếu thanh toán được lập. Nếu phiếu bị từ chối, bạn có thể cập nhật lại thông tin theo yêu cầu.</p>
+                    <p style="margin:0;font-size:13px;line-height:21px;color:#414A52;">Vì lý do bảo mật, NATFU Ticket không yêu cầu bạn cung cấp mật khẩu, mã OTP hoặc thông tin đăng nhập ngân hàng qua email.</p>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:22px 0 0;font-size:13px;line-height:21px;color:#68727C;">Nếu nút phía trên không hoạt động, bạn có thể truy cập NATFU Ticket, đăng nhập và chọn:<br><strong style="color:#20252B;">Quản lý sự kiện &rarr; Bảng điều khiển sự kiện &rarr; Thông tin nhận tiền.</strong></p>
+
+              <p style="margin:22px 0 0;font-size:15px;line-height:24px;color:#414A52;">Trân trọng,<br><strong style="color:#20252B;">Đội ngũ NATFU Ticket</strong></p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 24px;background:#FCFBF9;border-top:1px solid #E2DED5;text-align:center;">
+              <p style="margin:0 0 6px;color:#C94932;font-size:15px;line-height:22px;font-weight:700;">NATFU Ticket</p>
+              <p style="margin:0 0 4px;color:#68727C;font-size:11px;line-height:18px;">&copy; {{currentYear}} NATFU Ticket. Tất cả quyền được bảo lưu.</p>
+              <p style="margin:0;color:#68727C;font-size:11px;line-height:18px;">Đây là email được gửi tự động từ hệ thống NATFU Ticket.</p>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

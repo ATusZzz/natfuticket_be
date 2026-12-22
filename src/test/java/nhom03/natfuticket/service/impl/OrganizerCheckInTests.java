@@ -50,6 +50,7 @@ class OrganizerCheckInTests {
         event = new Event(); event.setEventId(11L); event.setTitle("Sự kiện"); event.setOrganizer(owner); event.setStartDate(Instant.now().minus(2, ChronoUnit.DAYS));
         event.setStatus(EventStatusEnum.PUBLISHED);
         Show show = new Show(); show.setShowId(33L); show.setShowName("Suất 1"); show.setEvent(event);
+        show.setEndTime(Instant.now().plusSeconds(3600));
         TicketType type = new TicketType(); type.setName("VIP");
         ticket = new Ticket(); ticket.setShow(show); ticket.setTicketType(type); ticket.setTicketCode("TICKET-1"); ticket.setHolderName("Người mua");
         lenient().when(tickets.findForCheckIn("TICKET-1")).thenReturn(Optional.of(ticket));
@@ -148,6 +149,29 @@ class OrganizerCheckInTests {
         assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
         ticket.getShow().setStatus(ShowStatusEnum.SCHEDULED);
         event.setStatus(EventStatusEnum.CANCELLED);
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
+        verify(tickets, never()).save(any());
+    }
+
+    @Test
+    void expiredShowBlocksManualQrAndAllShowsBeforeSchedulerRuns() {
+        ticket.getShow().setEndTime(Instant.now().minusSeconds(1));
+        event.setEndDate(Instant.now().plusSeconds(3600));
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(
+                new CheckInRequest(11L, null, "TICKET-1", null), 7L));
+        Account staff = new Account();
+        staff.setRole(RoleEnum.STAFF);
+        when(accounts.findById(9L)).thenReturn(Optional.of(staff));
+        when(staffEvents.requireAssignedEvent(9L)).thenReturn(event);
+        Claims claims = mock(Claims.class);
+        when(qr.verifyToken("token")).thenReturn(claims);
+        when(claims.getSubject()).thenReturn("TICKET-1");
+        when(claims.get("qr_token_hash")).thenReturn("stored");
+        when(tickets.findForCheckInByQrReference("TICKET-1", "stored")).thenReturn(Optional.of(ticket));
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(
+                new CheckInRequest(11L, 33L, null, "token"), 9L));
+        ticket.getShow().setEndTime(Instant.now().plusSeconds(60));
+        event.setStatus(EventStatusEnum.COMPLETED);
         assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
         verify(tickets, never()).save(any());
     }
