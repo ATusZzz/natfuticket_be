@@ -49,4 +49,13 @@ public interface OrganizerStatisticsRepository extends Repository<Ticket, Long> 
     Totals findTotals(@Param("eventId") Long eventId);
     @Query(value="SELECT COALESCE(SUM(CASE WHEN t.status IN ('VALID','USED') THEN 1 ELSE 0 END),0) AS \"validTickets\", COALESCE(SUM(CASE WHEN t.status='USED' THEN 1 ELSE 0 END),0) AS \"checkedInTickets\" FROM tickets t JOIN shows s ON s.show_id=t.show_id WHERE s.event_id=:eventId",nativeQuery=true)
     CheckInTotals findCheckInTotals(@Param("eventId") Long eventId);
+
+    @Query(value = """
+            SELECT COUNT(t.ticket_id) FILTER (WHERE t.status IN ('VALID','USED')) AS "validTickets",
+                   COUNT(t.ticket_id) FILTER (WHERE t.status = 'USED') AS "checkedInTickets"
+            FROM shows s LEFT JOIN tickets t ON t.show_id = s.show_id
+            WHERE s.event_id = :eventId AND s.show_id = :showId
+            GROUP BY s.show_id
+            """, nativeQuery = true)
+    java.util.Optional<CheckInTotals> findShowCheckInTotals(@Param("eventId") Long eventId, @Param("showId") Long showId);
 }

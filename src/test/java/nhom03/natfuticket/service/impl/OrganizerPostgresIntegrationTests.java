@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
 import nhom03.natfuticket.dto.request.CancelEventRequest;
+import nhom03.natfuticket.dto.request.CreateStaffRequest;
+import nhom03.natfuticket.service.StaffEventService;
 import nhom03.natfuticket.service.EventRefundService;
 import nhom03.natfuticket.service.EventService;
 import org.junit.jupiter.api.Test;
@@ -37,10 +39,32 @@ import static org.mockito.Mockito.*;
 @Transactional
 class OrganizerPostgresIntegrationTests {
     @Autowired EventService service;
+    @Autowired StaffEventService staffEvents;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean CancellationEmailService cancellationEmails;
     @MockitoBean RefundReconciliationJob refundJob;
     @MockitoBean EventRefundService refunds;
+
+    @Test
+    void staffIsBoundToOneEventAndProgressIsScopedToItsShows() {
+        var staff = service.createStaff(1L, 2L, new CreateStaffRequest("Nhân viên kiểm thử",
+                "gate-" + UUID.randomUUID() + "@example.invalid", "0912345678", "TestPass123"));
+        var event = staffEvents.schedule(staff.accountId());
+        assertEquals(1L, event.id());
+        assertTrue(event.shows().size() >= 2);
+        var totals = staffEvents.progress(staff.accountId(), null);
+        assertEquals(service.getCheckInProgress(1L, 2L), totals);
+        long valid = 0, checked = 0;
+        for (var show : event.shows()) {
+            var counts = staffEvents.progress(staff.accountId(), show.showId());
+            valid += counts.validTickets();
+            checked += counts.checkedInTickets();
+        }
+        assertEquals(totals.validTickets(), valid);
+        assertEquals(totals.checkedInTickets(), checked);
+        assertThrows(org.springframework.dao.DuplicateKeyException.class, () ->
+                jdbc.update("INSERT INTO staff_assignments(event_id,account_id) VALUES (2,?)", staff.accountId()));
+    }
 
     @Test
     void stockRevenueAndCheckInStatisticsUseRealDatabaseRows() {

@@ -10,7 +10,9 @@ import nhom03.natfuticket.entity.*;
 import nhom03.natfuticket.enums.RoleEnum;
 import nhom03.natfuticket.enums.TicketStatusEnum;
 import nhom03.natfuticket.repository.AccountRepository;
-import nhom03.natfuticket.repository.StaffAssignmentRepository;
+import nhom03.natfuticket.service.StaffEventService;
+import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.ShowStatusEnum;
 import nhom03.natfuticket.repository.TicketRepository;
 import nhom03.natfuticket.service.TicketQrService;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,12 +30,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** UC 32–33: manual and QR check-in use the same authorization and ticket rules. */
+/** UC 37–38: manual and QR check-in use the same authorization and ticket rules. */
 @ExtendWith(MockitoExtension.class)
 class OrganizerCheckInTests {
     @Mock TicketRepository tickets;
     @Mock AccountRepository accounts;
-    @Mock StaffAssignmentRepository assignments;
+    @Mock StaffEventService staffEvents;
     @Mock TicketQrService qr;
     @InjectMocks CheckInServiceImpl service;
     private Event event;
@@ -46,6 +48,7 @@ class OrganizerCheckInTests {
         organizer = new Account(); organizer.setAccountId(7L); organizer.setRole(RoleEnum.ORGANIZER);
         User owner = new User(); owner.setAccount(organizer);
         event = new Event(); event.setEventId(11L); event.setTitle("Sự kiện"); event.setOrganizer(owner); event.setStartDate(Instant.now().minus(2, ChronoUnit.DAYS));
+        event.setStatus(EventStatusEnum.PUBLISHED);
         Show show = new Show(); show.setShowId(33L); show.setShowName("Suất 1"); show.setEvent(event);
         TicketType type = new TicketType(); type.setName("VIP");
         ticket = new Ticket(); ticket.setShow(show); ticket.setTicketType(type); ticket.setTicketCode("TICKET-1"); ticket.setHolderName("Người mua");
@@ -81,7 +84,7 @@ class OrganizerCheckInTests {
     void invalidQrIsRejectedWithoutUpdatingTicket() {
         when(qr.verifyToken("bad")).thenThrow(new JwtException("invalid"));
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.checkIn(new CheckInRequest(11L, null, null, "bad"), 7L));
-        verifyNoInteractions(accounts, assignments);
+        verifyNoInteractions(staffEvents);
         verify(tickets, never()).save(any());
     }
 
@@ -109,10 +112,44 @@ class OrganizerCheckInTests {
         assertStatus(HttpStatus.FORBIDDEN, () -> service.checkIn(manual, 8L));
         Account staff = new Account(); staff.setAccountId(9L); staff.setRole(RoleEnum.STAFF);
         when(accounts.findById(9L)).thenReturn(Optional.of(staff));
+        when(staffEvents.requireAssignedEvent(9L))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).thenReturn(event);
         assertStatus(HttpStatus.FORBIDDEN, () -> service.checkIn(manual, 9L));
-        when(assignments.findByEvent_EventIdAndAccount_AccountId(11L, 9L)).thenReturn(Optional.of(new StaffAssignment()));
+        assertStatus(HttpStatus.FORBIDDEN, () -> service.checkIn(new CheckInRequest(12L, 33L, "TICKET-1", null), 9L));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.checkIn(new CheckInRequest(11L, null, "TICKET-1", null), 9L));
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(new CheckInRequest(11L, 34L, "TICKET-1", null), 9L));
         service.checkIn(manual, 9L);
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 9L));
         verify(tickets).save(ticket);
+    }
+
+    @Test
+    void staffMustSelectTheCorrectShowForQrAndCannotReuseTicketManually() {
+        var staff = new Account();
+        staff.setRole(RoleEnum.STAFF);
+        when(accounts.findById(9L)).thenReturn(Optional.of(staff));
+        when(staffEvents.requireAssignedEvent(9L)).thenReturn(event);
+        var claims = mock(Claims.class);
+        when(qr.verifyToken("token")).thenReturn(claims);
+        when(claims.getSubject()).thenReturn("TICKET-1");
+        when(claims.get("qr_token_hash")).thenReturn("stored");
+        when(tickets.findForCheckInByQrReference("TICKET-1", "stored")).thenReturn(Optional.of(ticket));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.checkIn(new CheckInRequest(11L, null, null, "token"), 9L));
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(new CheckInRequest(11L, 34L, null, "token"), 9L));
+        service.checkIn(new CheckInRequest(11L, 33L, null, "token"), 9L);
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 9L));
+        verify(tickets).save(ticket);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ShowStatusEnum.class, names = {"CANCELLED","COMPLETED"})
+    void closedShowsAndEventsCannotAdmitAnyone(ShowStatusEnum status) {
+        ticket.getShow().setStatus(status);
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
+        ticket.getShow().setStatus(ShowStatusEnum.SCHEDULED);
+        event.setStatus(EventStatusEnum.CANCELLED);
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
+        verify(tickets, never()).save(any());
     }
 
     private static void assertStatus(HttpStatus expected, Runnable action) {
