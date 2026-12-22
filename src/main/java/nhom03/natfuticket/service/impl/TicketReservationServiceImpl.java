@@ -1,5 +1,9 @@
 package nhom03.natfuticket.service.impl;
 
+import lombok.Setter;
+import nhom03.natfuticket.service.HomepageCacheService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.logging.TransactionLog;
@@ -19,6 +23,9 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class TicketReservationServiceImpl implements TicketReservationService {
+    @Setter(onMethod_ = @Autowired)
+    private HomepageCacheService homepageCache = HomepageCacheService.DISABLED;
+
     private final TicketTypeRepository ticketTypes;
     private final BookingDetailRepository details;
     private final BookingRepository bookings;
@@ -32,16 +39,20 @@ public class TicketReservationServiceImpl implements TicketReservationService {
     @Override
     public void reserve(long bookingId, BookingStockRow stock, int quantity) {
         ticketTypes.changeReserved(stock.getId(), quantity);
+        if (stock.getAvailable() == quantity) homepageCache.inventoryChanged();
         details.insertLine(bookingId, stock.getId(), quantity, stock.getPrice(),
                 stock.getPrice().multiply(BigDecimal.valueOf(quantity)));
     }
 
     @Override
     public void release(long bookingId, String reason, Instant time) {
+        boolean availableAgain = false;
         for (var line : details.findLines(bookingId)) {
-            lockStock(line.getTicketTypeId());
+            var stock = lockStock(line.getTicketTypeId());
+            if (stock.getAvailable() == 0) availableAgain = true;
             ticketTypes.changeReserved(line.getTicketTypeId(), -line.getQuantity());
         }
+        if (availableAgain) homepageCache.inventoryChanged();
         if (bookings.cancelOrder(bookingId, reason, time) == 1) {
             TransactionLog.afterCommit(() -> log.info(
                     "Đã giải phóng vé giữ chỗ bookingId={} reason={}", bookingId, reason));
@@ -62,13 +73,17 @@ public class TicketReservationServiceImpl implements TicketReservationService {
         // Khóa đủ các loại vé rồi mới quyết định bán lại, tránh cập nhật dở dang.
         List<BookingLineRow> lines = details.findLines(bookingId);
         boolean enough = true;
-        for (BookingLineRow line : lines)
-            if (lockStock(line.getTicketTypeId()).getAvailable() < line.getQuantity())
-                enough = false;
+        boolean soldOut = false;
+        for (BookingLineRow line : lines) {
+            int available = lockStock(line.getTicketTypeId()).getAvailable();
+            if (available < line.getQuantity()) enough = false;
+            if (available == line.getQuantity()) soldOut = true;
+        }
         if (!enough) return false;
         for (BookingLineRow line : lines)
             if (ticketTypes.sellAvailable(line.getTicketTypeId(), line.getQuantity()) != 1)
                 throw new IllegalStateException("Không thể xác nhận tồn kho.");
+        if (soldOut) homepageCache.inventoryChanged();
         return true;
     }
 }

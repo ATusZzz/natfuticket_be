@@ -87,6 +87,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - '56382:6379'
+        options: '--health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10'
       postgres:
         image: postgres:18
         env:
@@ -101,6 +106,8 @@ jobs:
       TZ: Asia/Ho_Chi_Minh
       SPRING_CONFIG_IMPORT: ''
       DB_URL: jdbc:postgresql://127.0.0.1:55439/natfu_ticket_dev_nwte
+      # Each cached Spring test context keeps its own pool on the same PostgreSQL server.
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: '1'
       DB_USERNAME: natfu_verify
       DB_PASSWORD: ''
       CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
@@ -169,7 +176,11 @@ jobs:
           psql -h 127.0.0.1 -p 55449 -U natfu_verify -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE zone_test LOGIN; GRANT USAGE, CREATE ON SCHEMA public TO zone_test;"
           psql -h 127.0.0.1 -p 55449 -U zone_test -d postgres -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
       - name: Run all tests, build and generate coverage
-        run: bash mvnw -B -ntp -Pci -Dnatfu.test.database=true -Dnatfu.test.organizerbookings=true -Dnatfu.test.zonemap=true clean verify
+        run: >-
+          bash mvnw -B -ntp -Pci
+          -Dnatfu.test.database=true -Dnatfu.test.organizerbookings=true -Dnatfu.test.zonemap=true
+          -Dnatfu.test.homecache=true -Dnatfu.test.pgport=55439 -Dnatfu.test.redisport=56382
+          clean verify
       - name: Generate available JaCoCo reports
         if: ${{ !cancelled() && steps.maven-bootstrap.outcome == 'success' }}
         run: bash mvnw -B -ntp -Pci jacoco:report

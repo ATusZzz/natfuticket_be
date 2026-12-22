@@ -1,5 +1,9 @@
 package nhom03.natfuticket.service.impl;
 
+import lombok.Setter;
+import nhom03.natfuticket.service.HomepageCacheService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nhom03.natfuticket.dto.request.CancelEventRequest;
@@ -82,6 +86,9 @@ import org.springframework.data.domain.PageRequest;
 @Service
 @RequiredArgsConstructor
 public class EventServiceImpl implements EventService {
+    @Setter(onMethod_ = @Autowired)
+    private HomepageCacheService homepageCache = HomepageCacheService.DISABLED;
+
 
     private static final int SLUG_RETRIES = 5;
 
@@ -528,6 +535,7 @@ public class EventServiceImpl implements EventService {
         String cleanReason = request.reason().trim();
 
         // Main Flow 4: Cập nhật Event = CANCELLED và ngừng mở bán.
+        boolean wasPublished = event.getStatus() == EventStatusEnum.PUBLISHED;
         event.setStatus(EventStatusEnum.CANCELLED);
         eventRepository.save(event);
 
@@ -544,6 +552,7 @@ public class EventServiceImpl implements EventService {
 
         // Main Flow 6: create idempotent refunds now; external SePay calls run after this transaction commits.
         int refundCount = eventRefunds.requestRefundsForCancelledEvent(eventId);
+        if (wasPublished) homepageCache.publicationChanged();
         log.info(
                 "Hủy sự kiện eventId={} organizerUserId={} cancelledShows={} refunds={} reason='{}'.",
                 eventId,
