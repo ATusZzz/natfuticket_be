@@ -18,6 +18,38 @@ final class AdminRevenueCsvExporter {
         output.writeBytes("\uFEFF".getBytes(StandardCharsets.UTF_8));
     }
 
+    static byte[] payouts(
+            List<nhom03.natfuticket.repository.AdminPayoutRepository.Settlement> rows,
+            ZoneId zone) {
+        var csv = new AdminRevenueCsvExporter();
+        var time = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(zone);
+        csv.row(
+                "Mã đối soát",
+                "Sự kiện",
+                "Ban tổ chức",
+                "Trạng thái",
+                "Tổng hợp lệ",
+                "Phí nền tảng",
+                "Tiền BTC",
+                "Mã giao dịch",
+                "Ngày chuyển",
+                "Cần kiểm tra");
+        for (var row : rows) {
+            csv.row(
+                    row.getPayoutCode(),
+                    row.getEventName(),
+                    row.getOrganizerName(),
+                    row.getState(),
+                    row.getGross(),
+                    row.getFees(),
+                    row.getNet(),
+                    row.getTransactionCode(),
+                    row.getTransferredAt() == null ? "" : time.format(row.getTransferredAt()),
+                    row.getBlocker());
+        }
+        return csv.output.toByteArray();
+    }
+
     static byte[] events(List<EventReconciliation> rows) {
         var csv = new AdminRevenueCsvExporter();
         csv.row(
