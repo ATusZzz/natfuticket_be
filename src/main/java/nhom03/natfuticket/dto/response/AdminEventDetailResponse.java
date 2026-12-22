@@ -5,7 +5,11 @@ import java.time.Instant;
 import java.util.List;
 
 public record AdminEventDetailResponse(
-        AdminEventResponse event, List<ShowInfo> shows, List<ReviewInfo> history) {
+        AdminEventResponse event, List<ShowInfo> shows, List<ReviewInfo> history,
+        OrganizerInfo organizer) {
+    public record OrganizerInfo(
+            String phone, Instant joinedAt, long completed, long cancelled, long rejected) {}
+
     public record ShowInfo(
             Long id,
             String name,
@@ -13,6 +17,8 @@ public record AdminEventDetailResponse(
             Instant endsAt,
             String venue,
             String address,
+            Long venueId,
+            Integer capacity,
             List<TicketInfo> ticketTypes) {}
 
     public record TicketInfo(
@@ -23,5 +29,5 @@ public record AdminEventDetailResponse(
             Instant saleStartsAt,
             Instant saleEndsAt) {}
 
-    public record ReviewInfo(Long actorId, String decision, String reason, Instant createdAt) {}
+    public record ReviewInfo(Long actorId, String actorName, String decision, String reason, Instant createdAt) {}
 }
