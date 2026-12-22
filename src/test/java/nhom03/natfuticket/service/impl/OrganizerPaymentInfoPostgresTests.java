@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
@@ -22,6 +24,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -93,6 +96,14 @@ class OrganizerPaymentInfoPostgresTests {
     @Autowired AdminPayoutService adminPayoutService;
     @Autowired EventService eventService;
     @Autowired JdbcTemplate jdbc;
+
+    // Finish each post-commit dispatch before verifying or resetting the mail mock.
+    @TestBean(name = "mailExecutor", enforceOverride = true)
+    TaskExecutor mailExecutor;
+
+    static SyncTaskExecutor mailExecutor() {
+        return new SyncTaskExecutor();
+    }
 
     @MockitoBean JavaMailSender mailSender;
     @MockitoBean CancellationEmailService cancellationEmails;
@@ -267,35 +278,23 @@ class OrganizerPaymentInfoPostgresTests {
         doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(MimeMessage.class));
 
         completionService.completeEligibleEvents(now);
-        // Wait for async reminder dispatch (or run directly if not yet claimed) to settle after SMTP error
-        long deadline = System.currentTimeMillis() + 5000;
-        String statusAfterFail = null;
-        int attemptsAfterFail = 0;
-        while (System.currentTimeMillis() < deadline) {
-            statusAfterFail = jdbc.queryForObject(
-                    "SELECT payment_info_reminder_status FROM events WHERE event_id = ?", String.class, evMissingBank);
-            attemptsAfterFail = jdbc.queryForObject(
-                    "SELECT payment_info_reminder_attempts FROM events WHERE event_id = ?", Integer.class, evMissingBank);
-            if ("PENDING".equals(statusAfterFail) && attemptsAfterFail >= 1) {
-                break;
-            }
-            if ("PENDING".equals(statusAfterFail) && attemptsAfterFail == 0) {
-                reminderEmailService.sendReminderIfEligible(evMissingBank, now);
-            }
-            Thread.sleep(25);
-        }
 
         assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM events WHERE event_id = ?", String.class, evMissingBank));
         assertEquals("SKIPPED", jdbc.queryForObject("SELECT payment_info_reminder_status FROM events WHERE event_id = ?", String.class, evHasBank));
-        assertEquals("PENDING", statusAfterFail);
-        assertTrue(attemptsAfterFail >= 1);
+        assertEquals("PENDING", jdbc.queryForObject(
+                "SELECT payment_info_reminder_status FROM events WHERE event_id = ?", String.class, evMissingBank));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT payment_info_reminder_attempts FROM events WHERE event_id = ?", Integer.class, evMissingBank));
+        Instant retryAt = jdbc.queryForObject(
+                "SELECT payment_info_reminder_next_retry_at FROM events WHERE event_id = ?", Timestamp.class, evMissingBank).toInstant();
+        assertFalse(reminderEmailService.sendReminderIfEligible(evMissingBank, retryAt.minusSeconds(1)));
 
         // Now SMTP recovers; advance past retry delay -> sends successfully!
         reset(mailSender);
         when(mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
         var captured = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
 
-        assertTrue(reminderEmailService.sendReminderIfEligible(evMissingBank, now.plusSeconds(120)));
+        assertTrue(reminderEmailService.sendReminderIfEligible(evMissingBank, retryAt));
         verify(mailSender, times(1)).send(captured.capture());
         assertEquals("organizer1@natfu.test", captured.getValue().getAllRecipients()[0].toString());
         assertEquals("SENT", jdbc.queryForObject("SELECT payment_info_reminder_status FROM events WHERE event_id = ?", String.class, evMissingBank));

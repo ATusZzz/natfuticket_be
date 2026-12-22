@@ -257,6 +257,8 @@ class EventSearchApiTests {
     @Transactional
     void explicitDatesOverrideUpcomingForPastPublishedEvents() throws Exception {
         // Kiểm tra: ưu tiên ngày lọc để tìm sự kiện đã qua.
+        // Tác vụ kết thúc sự kiện có thể đã xử lý dữ liệu mẫu trước khi test chạy.
+        jdbc.update("UPDATE events SET status = 'PUBLISHED' WHERE event_id = 19");
         jdbc.update("""
                 UPDATE shows SET start_time = TIMESTAMPTZ '2020-01-02 03:00:00+00',
                     end_time = TIMESTAMPTZ '2020-01-02 06:00:00+00'
