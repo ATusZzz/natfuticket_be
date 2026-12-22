@@ -28,7 +28,7 @@ final class AdminRevenueCsvExporter {
                 "Doanh thu còn lại",
                 "Phí nền tảng",
                 "Đã chuyển Organizer",
-                "Còn phải trả",
+                "Chênh lệch trong kỳ",
                 "Trạng thái");
         for (var row : rows) {
             csv.row(
