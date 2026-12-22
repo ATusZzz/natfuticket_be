@@ -73,6 +73,21 @@ public class Event {
     @Column(name = "is_featured", nullable = false)
     private Boolean isFeatured = false;
 
+    @Column(name = "payment_info_reminder_status", nullable = true, length = 20)
+    private String paymentInfoReminderStatus;
+
+    @Column(name = "payment_info_reminder_sent_at", nullable = true)
+    private Instant paymentInfoReminderSentAt;
+
+    @Column(name = "payment_info_reminder_attempts", nullable = false)
+    private Integer paymentInfoReminderAttempts = 0;
+
+    @Column(name = "payment_info_reminder_next_retry_at", nullable = true)
+    private Instant paymentInfoReminderNextRetryAt;
+
+    @Column(name = "payment_info_reminder_claimed_at", nullable = true)
+    private Instant paymentInfoReminderClaimedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

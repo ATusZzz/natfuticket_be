@@ -29,6 +29,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class OrganizerStaffAndCancellationTests {
     @Mock EventRepository events;
+    @Mock PayoutRepository payouts;
     @Mock ShowRepository shows;
     @Mock AccountRepository accounts;
     @Mock UserRepository users;

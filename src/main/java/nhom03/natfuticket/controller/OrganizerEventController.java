@@ -3,8 +3,10 @@ package nhom03.natfuticket.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nhom03.natfuticket.dto.request.CancelEventRequest;
+import nhom03.natfuticket.dto.request.EventPaymentInfoRequest;
 import nhom03.natfuticket.dto.response.CancelEventResponse;
 import nhom03.natfuticket.dto.response.OrganizerEventResponse;
+import nhom03.natfuticket.dto.response.OrganizerPaymentInfoResponse;
 import nhom03.natfuticket.dto.response.TicketQuantityResponse;
 import nhom03.natfuticket.dto.response.TicketSalesStatusResponse;
 import nhom03.natfuticket.dto.response.EventRevenueResponse;
@@ -21,6 +23,8 @@ import nhom03.natfuticket.entity.User;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.security.CustomerUserDetails;
 import nhom03.natfuticket.service.EventService;
+import nhom03.natfuticket.service.OrganizerPaymentInfoService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,6 +32,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,6 +47,7 @@ import java.util.List;
 public class OrganizerEventController {
 
     private final EventService eventService;
+    private final OrganizerPaymentInfoService paymentInfoService;
 
     /** UC[23] Lấy danh sách sự kiện thuộc Organizer đang đăng nhập (hỗ trợ lọc theo status). */
     @GetMapping
@@ -124,6 +130,31 @@ public class OrganizerEventController {
     public ResponseEntity<Void> resetStaffPassword(@PathVariable Long eventId, @PathVariable Long accountId, @Valid @RequestBody ResetStaffPasswordRequest request, Authentication authentication) { eventService.resetStaffPassword(eventId, accountId, currentUserId(authentication), request); return ResponseEntity.noContent().build(); }
     @GetMapping("/{eventId}/check-in-progress") @PreAuthorize("hasRole('ORGANIZER')")
     public ResponseEntity<CheckInProgressResponse> getCheckInProgress(@PathVariable Long eventId, Authentication authentication) { return ResponseEntity.ok(eventService.getCheckInProgress(eventId, currentUserId(authentication))); }
+
+    /** Xem thông tin nhận tiền và trạng thái đối soát của sự kiện thuộc Organizer. */
+    @GetMapping("/{eventId}/payment-info")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<OrganizerPaymentInfoResponse> getPaymentInfo(
+            @PathVariable Long eventId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(paymentInfoService.getPaymentInfo(eventId, currentUserId(authentication)));
+    }
+
+    /** Thêm mới hoặc cập nhật thông tin nhận tiền của sự kiện thuộc Organizer. */
+    @PutMapping("/{eventId}/payment-info")
+    @PreAuthorize("hasRole('ORGANIZER')")
+    public ResponseEntity<OrganizerPaymentInfoResponse> upsertPaymentInfo(
+            @PathVariable Long eventId,
+            @Valid @RequestBody EventPaymentInfoRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(paymentInfoService.upsertPaymentInfo(eventId, request, currentUserId(authentication)));
+    }
 
     /** UC[34] Hủy sự kiện thuộc quyền quản lý của Organizer. */
     @PostMapping("/{eventId}/cancel")

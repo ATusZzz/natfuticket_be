@@ -11,7 +11,7 @@ import nhom03.natfuticket.dto.response.CheckInResponse;
 import nhom03.natfuticket.entity.Ticket;
 import nhom03.natfuticket.enums.EventStatusEnum;
 import nhom03.natfuticket.enums.RoleEnum;
-import nhom03.natfuticket.enums.ShowStatusEnum;
+import nhom03.natfuticket.service.EventCompletionRules;
 import nhom03.natfuticket.enums.TicketStatusEnum;
 import nhom03.natfuticket.repository.AccountRepository;
 import nhom03.natfuticket.service.StaffEventService;
@@ -61,11 +61,11 @@ public class CheckInServiceImpl implements CheckInService {
         if (event.getStatus() != EventStatusEnum.PUBLISHED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sự kiện không mở soát vé.");
         }
-        if (ticket.getShow().getStatus() == ShowStatusEnum.CANCELLED
-                || ticket.getShow().getStatus() == ShowStatusEnum.COMPLETED) {
+        Instant now = Instant.now();
+        if (!EventCompletionRules.canScanShow(ticket.getShow().getStatus(), ticket.getShow().getEndTime(), now)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Suất diễn đã hủy hoặc đã kết thúc.");
         }
-        if (event.getStartDate() != null && LocalDate.now(EVENT_ZONE).isBefore(event.getStartDate().atZone(EVENT_ZONE).toLocalDate()))
+        if (event.getStartDate() != null && now.atZone(EVENT_ZONE).toLocalDate().isBefore(event.getStartDate().atZone(EVENT_ZONE).toLocalDate()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ có thể soát vé từ ngày diễn ra sự kiện.");
         if (Boolean.TRUE.equals(ticket.getIsCheckedIn()) || ticket.getStatus() == TicketStatusEnum.USED)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Vé này đã được check-in trước đó.");
@@ -73,7 +73,7 @@ public class CheckInServiceImpl implements CheckInService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Vé không còn hiệu lực.");
         ticket.setStatus(TicketStatusEnum.USED);
         ticket.setIsCheckedIn(true);
-        ticket.setCheckInTime(Instant.now());
+        ticket.setCheckInTime(now);
         tickets.save(ticket);
         return new CheckInResponse(ticket.getTicketCode(), ticket.getHolderName(), event.getTitle(), ticket.getShow().getShowName(), ticket.getTicketType().getName(), ticket.getCheckInTime());
     }

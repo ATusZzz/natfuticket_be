@@ -10,6 +10,7 @@ public record OrganizerEventResponse(
         String thumbnailUrl,
         Instant startDate,
         Instant endDate,
+        Instant endedAt,
         String status,
         String categoryName,
         String venueName,
@@ -18,6 +19,11 @@ public record OrganizerEventResponse(
         long soldTickets,
         BigDecimal revenue,
         int showCount,
+        boolean canCheckIn,
+        boolean canCancel,
+        boolean canAccessPaymentInfo,
+        boolean hasPaymentInfo,
+        String payoutStatus,
         Instant createdAt,
         Instant updatedAt
 ) {}

@@ -2,6 +2,7 @@ package nhom03.natfuticket.repository;
 
 import nhom03.natfuticket.entity.Event;
 import nhom03.natfuticket.enums.EventStatusEnum;
+import nhom03.natfuticket.enums.PayoutStatusEnum;
 import nhom03.natfuticket.enums.ImageTypeEnum;
 import nhom03.natfuticket.enums.ShowStatusEnum;
 import org.springframework.data.domain.Page;
@@ -177,17 +178,33 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     );
 
     @Query("""
-            SELECT e
-            FROM Event e
-            JOIN FETCH e.category
+            SELECT e.eventId AS eventId, e.slug AS slug, e.title AS title,
+                   e.thumbnailUrl AS thumbnailUrl, e.startDate AS startDate, e.endDate AS endDate,
+                   e.status AS status, c.name AS categoryName, p.status AS payoutStatus,
+                   e.createdAt AS createdAt, e.updatedAt AS updatedAt
+            FROM Event e JOIN e.category c LEFT JOIN e.payout p
             WHERE e.organizer.userId = :organizerUserId
               AND (:status IS NULL OR e.status = :status)
             ORDER BY e.createdAt DESC, e.eventId DESC
             """)
-    List<Event> findByOrganizerAndStatus(
+    List<OrganizerEventRow> findByOrganizerAndStatus(
             @Param("organizerUserId") Long organizerUserId,
             @Param("status") EventStatusEnum status
     );
+
+    interface OrganizerEventRow {
+        Long getEventId();
+        String getSlug();
+        String getTitle();
+        String getThumbnailUrl();
+        Instant getStartDate();
+        Instant getEndDate();
+        EventStatusEnum getStatus();
+        String getCategoryName();
+        PayoutStatusEnum getPayoutStatus();
+        Instant getCreatedAt();
+        Instant getUpdatedAt();
+    }
 
     interface EventDetailRow {
         Long getId();
@@ -263,4 +280,34 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             SELECT event_id FROM events WHERE event_id=:eventId FOR SHARE
             """, nativeQuery = true)
     Long lockEvent(@Param("eventId") long eventId);
+
+    @Query(value = """
+            SELECT event_id FROM events WHERE event_id = :eventId FOR UPDATE
+            """, nativeQuery = true)
+    Long lockEventForUpdate(@Param("eventId") long eventId);
+
+    @Query(value = """
+            SELECT e.event_id
+            FROM events e
+            WHERE e.status = 'PUBLISHED'
+              AND EXISTS (
+                  SELECT 1 FROM shows s
+                  WHERE s.event_id = e.event_id AND s.status <> 'CANCELLED'
+              )
+              AND (
+                  SELECT MAX(s.end_time) FROM shows s
+                  WHERE s.event_id = e.event_id AND s.status <> 'CANCELLED'
+              ) <= :now
+            ORDER BY e.event_id ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Long> findEventIdsEligibleForCompletion(@Param("now") Instant now, @Param("limit") int limit);
+
+    @Query(value = """
+            SELECT event_id
+            FROM events
+            WHERE event_id = :eventId AND status = 'PUBLISHED'
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    Optional<Long> lockPublishedEventSkipLocked(@Param("eventId") Long eventId);
 }
