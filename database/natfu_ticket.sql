@@ -497,6 +497,11 @@ DECLARE
     sid bigint;
     img bigint;
 BEGIN
+    -- Kiểm thử tích hợp dùng cùng cấu trúc bảng nhưng nạp dữ liệu riêng.
+    IF current_setting('natfu.skip_demo', true) = 'on' THEN
+        RETURN;
+    END IF;
+
     IF reset_demo THEN
         IF (SELECT count(*) FROM accounts WHERE role='ADMIN') <> 1 THEN
             RAISE EXCEPTION 'Chỉ đặt lại khi có đúng một tài khoản admin.';

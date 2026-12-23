@@ -170,15 +170,22 @@ jobs:
         run: |-
           sudo apt-get update -qq
           sudo apt-get install -y postgresql-client
-          psql -h 127.0.0.1 -p 55439 -U natfu_verify -d natfu_ticket_dev_nwte -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+          # Validate the demo (including its row-count checks) independently of test fixtures.
+          createdb -h 127.0.0.1 -p 55439 -U natfu_verify natfu_demo_check
+          psql -h 127.0.0.1 -p 55439 -U natfu_verify -d natfu_demo_check -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+
+          seed_test_db() {
+            psql -h 127.0.0.1 -p "$1" -U "$2" -d "$3" -v ON_ERROR_STOP=1 -f src/test/resources/seed.sql
+          }
+          seed_test_db 55439 natfu_verify natfu_ticket_dev_nwte
           createdb -h 127.0.0.1 -p 55449 -U natfu_verify natfu_verify_db
-          psql -h 127.0.0.1 -p 55449 -U natfu_verify -d natfu_verify_db -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+          seed_test_db 55449 natfu_verify natfu_verify_db
 
           psql -h 127.0.0.1 -p 55449 -U natfu_verify -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE zone_test LOGIN; GRANT USAGE, CREATE ON SCHEMA public TO zone_test;"
-          psql -h 127.0.0.1 -p 55449 -U zone_test -d postgres -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+          seed_test_db 55449 zone_test postgres
           psql -h 127.0.0.1 -p 55459 -U natfu_verify -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE natfu_payment_test LOGIN"
           createdb -h 127.0.0.1 -p 55459 -U natfu_verify -O natfu_payment_test natfu_payment_test
-          psql -h 127.0.0.1 -p 55459 -U natfu_payment_test -d natfu_payment_test -v ON_ERROR_STOP=1 -f database/natfu_ticket.sql
+          seed_test_db 55459 natfu_payment_test natfu_payment_test
       - name: Run all tests, build and generate coverage
         run: >-
           bash mvnw -B -ntp -Pci
