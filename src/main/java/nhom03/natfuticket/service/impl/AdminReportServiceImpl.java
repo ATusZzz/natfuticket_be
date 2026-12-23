@@ -54,13 +54,15 @@ public class AdminReportServiceImpl implements AdminReportService {
 
     @Override
     public AdminRevenueResponse revenue(AdminRevenueRequest request) {
+        var source = request.filterSource();
         var requested = requestedRange(request);
         var range = throughToday(requested);
-        var total = reports.totals(range.fromTime(), range.untilTime());
-        var fees = reports.settlements(range.fromTime(), range.untilTime());
+        var total = reports.totals(range.fromTime(), range.untilTime(), source);
+        var fees = reports.settlements(range.fromTime(), range.untilTime(), source);
         var netSales = total.getGrossAmount().subtract(total.getRefundedBookingAmount());
         var daily =
-                reports.daily(range.fromTime(), range.untilTime(), zone.getId()).stream()
+                reports.daily(range.fromTime(), range.untilTime(), source, zone.getId())
+                        .stream()
                         .map(
                                 day ->
                                         new Daily(
@@ -73,8 +75,8 @@ public class AdminReportServiceImpl implements AdminReportService {
                         .toList();
         var settlements =
                 payouts
-                        .findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDescPayoutIdDesc(
-                                range.fromTime(), range.untilTime(), PageRequest.of(0, 100))
+                        .reportPayouts(
+                                range.fromTime(), range.untilTime(), source, PageRequest.of(0, 100))
                         .stream()
                         .map(
                                 p ->
@@ -89,7 +91,7 @@ public class AdminReportServiceImpl implements AdminReportService {
                                                 p.getTransferredAt()))
                         .toList();
         var methods =
-                reports.paymentMethods(range.fromTime(), range.untilTime()).stream()
+                reports.paymentMethods(range.fromTime(), range.untilTime(), source).stream()
                         .map(
                                 m ->
                                         new PaymentMethod(
@@ -97,6 +99,7 @@ public class AdminReportServiceImpl implements AdminReportService {
                                                 m.getNetSales(),
                                                 m.getTransactionCount()))
                         .toList();
+        var rows = reconciliations(range, source);
         return new AdminRevenueResponse(
                 requested.from().toString(),
                 requested.to().toString(),
@@ -107,24 +110,28 @@ public class AdminReportServiceImpl implements AdminReportService {
                 fees.getRecordedPlatformFees(),
                 fees.getPaidOutAmount(),
                 total.getSuccessfulPayments(),
-                reports.tickets(range.fromTime(), range.untilTime()),
+                reports.tickets(range.fromTime(), range.untilTime(), source),
                 daily,
                 settlements,
                 pending(netSales, fees.getRecordedPlatformFees(), fees.getPaidOutAmount()),
-                compare(range, netSales, fees.getRecordedPlatformFees()),
+                compare(range, netSales, fees.getRecordedPlatformFees(), source),
                 methods,
-                reconciliations(range),
+                rows,
                 periods(daily, range, ChronoUnit.WEEKS),
-                periods(daily, range, ChronoUnit.MONTHS));
+                periods(daily, range, ChronoUnit.MONTHS),
+                source,
+                rows.stream().map(EventReconciliation::estimatedPlatformFee)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     @Override
     public byte[] export(AdminRevenueRequest request, AdminRevenueExportRequest export) {
+        var source = request.filterSource();
         var range = throughToday(requestedRange(request));
         return switch (export.type()) {
-            case "summary_by_event" -> AdminRevenueCsvExporter.events(reconciliations(range));
+            case "summary_by_event" -> AdminRevenueCsvExporter.events(reconciliations(range, source));
             case "transaction_details" -> {
-                try (var rows = reports.transactions(range.fromTime(), range.untilTime())) {
+                try (var rows = reports.transactions(range.fromTime(), range.untilTime(), source)) {
                     yield AdminRevenueCsvExporter.transactions(rows, zone);
                 }
             }
@@ -161,13 +168,14 @@ public class AdminReportServiceImpl implements AdminReportService {
                 today.plusDays(1).atStartOfDay(zone).toInstant());
     }
 
-    private Comparison compare(AdminDateRange range, BigDecimal netSales, BigDecimal fees) {
+    private Comparison compare(
+            AdminDateRange range, BigDecimal netSales, BigDecimal fees, String source) {
         long days = ChronoUnit.DAYS.between(range.from(), range.to()) + 1;
         if (days <= 0) return new Comparison(null, null, null, null);
         var previousFrom = range.from().minusDays(days);
         var start = previousFrom.atStartOfDay(zone).toInstant();
-        var previous = reports.totals(start, range.fromTime());
-        var previousFees = reports.settlements(start, range.fromTime());
+        var previous = reports.totals(start, range.fromTime(), source);
+        var previousFees = reports.settlements(start, range.fromTime(), source);
         return new Comparison(
                 previousFrom.toString(),
                 range.from().minusDays(1).toString(),
@@ -188,8 +196,8 @@ public class AdminReportServiceImpl implements AdminReportService {
         return net.subtract(fees).subtract(paid);
     }
 
-    private List<EventReconciliation> reconciliations(AdminDateRange range) {
-        return reports.eventReconciliations(range.fromTime(), range.untilTime()).stream()
+    private List<EventReconciliation> reconciliations(AdminDateRange range, String source) {
+        return reports.eventReconciliations(range.fromTime(), range.untilTime(), source).stream()
                 .map(
                         row -> {
                             var pending =
@@ -206,9 +214,14 @@ public class AdminReportServiceImpl implements AdminReportService {
                                     row.getPlatformRevenue(),
                                     row.getPaidToOrganizer(),
                                     pending,
-                                    reconciliationStatus(
-                                            EventStatusEnum.valueOf(row.getEventStatus()),
-                                            pending));
+                                    row.getMixedSources()
+                                            ? "MIXED"
+                                            : reconciliationStatus(
+                                                    EventStatusEnum.valueOf(row.getEventStatus()),
+                                                    pending),
+                                    row.getTotalTickets(),
+                                    row.getEstimatedPlatformFee(),
+                                    row.getMixedSources());
                         })
                 .toList();
     }

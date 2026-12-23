@@ -180,7 +180,8 @@ ORDER BY ended DESC NULLS LAST,event_id DESC LIMIT :maxRows OFFSET :skip
             int maxRows,
             long skip);
 
-    List<Payout>
-            findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDescPayoutIdDesc(
-                    Instant from, Instant until, Pageable pageable);
+    @Query(value = "SELECT * FROM payouts WHERE created_at >= :from AND created_at < :until AND "
+            + AdminReportRepository.PAYOUT_SCOPE
+            + " ORDER BY created_at DESC, payout_id DESC", nativeQuery = true)
+    List<Payout> reportPayouts(Instant from, Instant until, String source, Pageable pageable);
 }
