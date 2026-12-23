@@ -1,12 +1,12 @@
--- Tài khoản test (mật khẩu chung: Natfu@123)
--- ADMIN: admin@natfu.test
--- ORGANIZER: organizer1@natfu.test, organizer2@natfu.test
--- CUSTOMER: customer4@natfu.test, customer5@natfu.test
--- Tài khoản bị khóa: locked@natfu.test
--- Tài khoản chưa xác thực: unverified@natfu.test
+-- NATFUTICKET | Tài khoản đăng nhập mẫu
+-- ADMIN       admin@natfu.test
+-- ORGANIZER   organizer@natfu.test                Tán Sắc Lab (4 sự kiện giả lập)
+-- ORGANIZER   ct.music.entertainment@natfu.test   CT MUSIC ENTERTAINMENT
+-- ORGANIZER   anh.dung.media@natfu.test           Anh Dũng Media & Entertaiment
+-- ORGANIZER   viettel@natfu.test                  VIETTEL
+-- ORGANIZER   dan.music@natfu.test                ĐAN MUSIC
+-- ORGANIZER   4llin.performance.art@natfu.test    4ll-In Performance Art
 
--- Schema public trống: khởi tạo bảng và dữ liệu mẫu.
--- Với cơ sở dữ liệu hiện có, chỉ nâng cấp cấu trúc và giữ dữ liệu.
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL search_path TO public;
@@ -271,22 +271,10 @@ CREATE TABLE refresh_tokens (
 );
 
 INSERT INTO accounts (account_id, email, password_hash, role, is_active, is_email_verified, session_version, created_at) VALUES
-    (1, 'admin@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'ADMIN', TRUE, TRUE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (2, 'organizer1@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'ORGANIZER', TRUE, TRUE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (3, 'organizer2@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'ORGANIZER', TRUE, TRUE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (4, 'customer4@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'CUSTOMER', TRUE, TRUE, 1, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (5, 'customer5@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'CUSTOMER', TRUE, TRUE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (7, 'locked@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'CUSTOMER', FALSE, TRUE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (8, 'unverified@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'CUSTOMER', TRUE, FALSE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days');
+    (1, 'admin@natfu.test', '$2a$10$Q/xIGwV.cbsFSMNGhrYgPORCtUx4qA1l6NeuqpDEA2JiY68YShJ5m', 'ADMIN', TRUE, TRUE, 0, CURRENT_TIMESTAMP - INTERVAL '90 days');
 
 INSERT INTO users (user_id, account_id, full_name, phone, avatar_image_id, date_of_birth, gender, created_at) VALUES
-    (1, 1, 'Quản trị NATFU', '0900000001', NULL, '1998-01-15', 'MALE', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (2, 2, 'Ban tổ chức NATFU Music', '0900000002', NULL, NULL, 'OTHER', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (3, 3, 'Ban tổ chức Acoustic Việt', '0900000003', NULL, NULL, 'OTHER', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (4, 4, 'Nguyễn Hoàng Phúc', '0900000004', NULL, '2005-03-20', 'MALE', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (5, 5, 'Nguyễn Thị Mai Anh', '0900000005', NULL, '1998-07-15', 'FEMALE', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (7, 7, 'Khách hàng bị khóa', '0900000007', NULL, NULL, 'OTHER', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (8, 8, 'Khách hàng chưa xác thực', '0900000008', NULL, NULL, 'OTHER', CURRENT_TIMESTAMP - INTERVAL '90 days');
+    (1, 1, 'Quản trị NATFU', '0900000001', NULL, '1998-01-15', 'MALE', CURRENT_TIMESTAMP - INTERVAL '90 days');
 
 INSERT INTO categories (category_id, name, slug) VALUES
     (1, 'Âm nhạc', 'music'),
@@ -297,262 +285,10 @@ INSERT INTO categories (category_id, name, slug) VALUES
     (6, 'Lễ hội & Ẩm thực', 'festival'),
     (7, 'Đêm nhạc Acoustic', 'acoustic');
 
-INSERT INTO venues (venue_id, name, address, city, capacity, latitude, longitude) VALUES
-    (1, 'Sân vận động Quốc gia Mỹ Đình', 'Lê Đức Thọ, Nam Từ Liêm, Hà Nội', 'Hà Nội', 35000, 21.0206, 105.7636),
-    (2, 'Nhà hát Hòa Bình', '240 Đường 3 Tháng 2, TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 2000, 10.7769, 106.6762),
-    (3, 'Cung Thể thao Tiên Sơn', 'Đường Phan Đăng Lưu, Đà Nẵng', 'Đà Nẵng', 1000, 16.0301, 108.2215),
-    (4, 'Không gian văn hóa Cao Nguyên', 'Đường Trần Phú, Đà Lạt, Lâm Đồng', 'Lâm Đồng', 500, 11.9404, 108.4583),
-    (5, 'Quảng trường Sông Hậu', 'Đường Sông Hậu, Cần Thơ', 'Cần Thơ', 3000, 10.0452, 105.7469);
-
-INSERT INTO events (event_id, organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status, is_featured, created_at) VALUES
-    (1, 2, 1, 'NATFU Live Concert', 'natfu-live-concert', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '7 days', CURRENT_TIMESTAMP + INTERVAL '8 days 4 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (2, 3, 7, 'Đêm nhạc Acoustic Việt', 'dem-nhac-acoustic-viet', 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', CURRENT_TIMESTAMP + INTERVAL '21 days', CURRENT_TIMESTAMP + INTERVAL '21 days 3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (3, 2, 4, 'Workshop Backend & ORM', 'workshop-backend-orm', 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', CURRENT_TIMESTAMP + INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '30 days 3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (4, 4, 1, 'Sự kiện đang soạn', 'su-kien-dang-soan', NULL, NULL, NULL, 'DRAFT', FALSE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (5, 4, 4, 'Workshop Spring Boot chờ duyệt', 'workshop-spring-boot-cho-duyet', 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', CURRENT_TIMESTAMP + INTERVAL '45 days', CURRENT_TIMESTAMP + INTERVAL '45 days 3 hours', 'PENDING_REVIEW', FALSE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (6, 5, 5, 'Triển lãm mẫu bị từ chối', 'trien-lam-mau-bi-tu-choi', 'https://res.cloudinary.com/demo/image/upload/cld-sample-5.jpg', CURRENT_TIMESTAMP + INTERVAL '60 days', CURRENT_TIMESTAMP + INTERVAL '60 days 3 hours', 'REJECTED', FALSE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (7, 2, 6, 'Lễ hội đã hủy', 'le-hoi-da-huy', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '10 days', CURRENT_TIMESTAMP + INTERVAL '10 days 3 hours', 'CANCELLED', FALSE, CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (8, 2, 1, 'Concert đã kết thúc', 'concert-da-ket-thuc', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP - INTERVAL '30 days' + INTERVAL '3 hours', 'COMPLETED', FALSE, CURRENT_TIMESTAMP - INTERVAL '90 days');
-
-INSERT INTO shows (show_id, event_id, venue_id, show_name, start_time, end_time, status) VALUES
-    (1, 1, 1, 'NATFU Live Concert - Đêm 1', CURRENT_TIMESTAMP + INTERVAL '7 days', CURRENT_TIMESTAMP + INTERVAL '7 days 4 hours', 'SCHEDULED'),
-    (2, 1, 1, 'NATFU Live Concert - Đêm 2', CURRENT_TIMESTAMP + INTERVAL '8 days', CURRENT_TIMESTAMP + INTERVAL '8 days 4 hours', 'SCHEDULED'),
-    (3, 2, 2, 'Acoustic Việt - Suất tối', CURRENT_TIMESTAMP + INTERVAL '21 days', CURRENT_TIMESTAMP + INTERVAL '21 days 3 hours', 'SCHEDULED'),
-    (4, 3, 3, 'Workshop Backend & ORM', CURRENT_TIMESTAMP + INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '30 days 3 hours', 'SCHEDULED'),
-    (5, 5, 2, 'Workshop Spring Boot', CURRENT_TIMESTAMP + INTERVAL '45 days', CURRENT_TIMESTAMP + INTERVAL '45 days 3 hours', 'SCHEDULED'),
-    (6, 6, 3, 'Triển lãm nghệ thuật', CURRENT_TIMESTAMP + INTERVAL '60 days', CURRENT_TIMESTAMP + INTERVAL '60 days 3 hours', 'SCHEDULED'),
-    (7, 7, 3, 'Lễ hội đã hủy', CURRENT_TIMESTAMP + INTERVAL '10 days', CURRENT_TIMESTAMP + INTERVAL '10 days 3 hours', 'CANCELLED'),
-    (8, 8, 2, 'Concert đã kết thúc', CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP - INTERVAL '30 days' + INTERVAL '3 hours', 'COMPLETED');
-
-INSERT INTO images (image_id, event_id, image_url, image_public_id, type, created_at) VALUES
-    (1, 1, 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', 'BANNER', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (2, 1, 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', 'cld-sample-2', 'POSTER', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (3, 2, 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', 'cld-sample-3', 'GALLERY', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (4, 1, 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', 'cld-sample-4', 'GALLERY', CURRENT_TIMESTAMP - INTERVAL '90 days'),
-    (6, NULL, 'https://res.cloudinary.com/demo/image/upload/woman.jpg', 'woman', 'AVATAR', CURRENT_TIMESTAMP - INTERVAL '90 days');
-
-UPDATE users SET avatar_image_id = 6 WHERE user_id = 5;
-
-INSERT INTO ticket_types (ticket_type_id, show_id, name, description, price, total_quantity, sold_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
-    (1, 1, 'GA Standing', 'Khu vực đứng phổ thông.', 800000, 20000, 1, 8, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '6 days'),
-    (2, 1, 'Fanzone VIP', 'Khu vực gần sân khấu.', 1800000, 5000, 2, 4, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '6 days'),
-    (3, 1, 'VVIP Diamond', 'Ghế ngồi cao cấp.', 3500000, 500, 0, 2, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '6 days'),
-    (4, 2, 'GA Đêm 2', 'Vé cho suất diễn thứ hai.', 800000, 20000, 0, 8, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '7 days'),
-    (5, 3, 'Acoustic hạng A', 'Ghế ngồi tại nhà hát.', 1200000, 1000, 1, 4, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '20 days'),
-    (6, 4, 'Workshop tiêu chuẩn', 'Loại vé mẫu đã bán hết.', 100000, 2, 2, 2, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '29 days'),
-    (7, 5, 'Workshop chờ duyệt', 'Chưa được mở bán công khai.', 300000, 300, 0, 4, CURRENT_TIMESTAMP + INTERVAL '1 days', CURRENT_TIMESTAMP + INTERVAL '44 days'),
-    (8, 6, 'Triển lãm tiêu chuẩn', 'Sự kiện chưa được duyệt.', 200000, 300, 0, 4, CURRENT_TIMESTAMP + INTERVAL '1 days', CURRENT_TIMESTAMP + INTERVAL '59 days'),
-    (9, 7, 'Vé lễ hội', 'Sự kiện đã hủy, không được tiếp tục bán.', 650000, 1000, 1, 4, CURRENT_TIMESTAMP - INTERVAL '40 days', CURRENT_TIMESTAMP + INTERVAL '9 days'),
-    (10, 8, 'Concert tiêu chuẩn', 'Vé sự kiện đã kết thúc.', 690000, 1500, 2, 4, CURRENT_TIMESTAMP - INTERVAL '60 days', CURRENT_TIMESTAMP - INTERVAL '31 days'),
-    (11, 3, 'Vé mời miễn phí', 'Hạng vé có giá 0 để kiểm tra bộ lọc miễn phí.', 0, 20, 0, 2, CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '20 days');
-
--- Bổ sung dữ liệu trang chủ: nhiều danh mục, khu vực, vé miễn phí/có phí.
--- Ngày tương đối để các sự kiện sắp tới vẫn dùng được khi chạy lại script.
-INSERT INTO events (event_id, organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status, is_featured, created_at) VALUES
-    (9, 2, 2, 'Chạy bộ Bình Minh 5K', 'chay-bo-binh-minh-5k', 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP + INTERVAL '2 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (10, 3, 3, 'Kịch Đêm Trăng', 'kich-dem-trang', 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', CURRENT_TIMESTAMP + INTERVAL '4 days', CURRENT_TIMESTAMP + INTERVAL '4 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (11, 2, 5, 'Sắc Màu Đương Đại', 'sac-mau-duong-dai', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '5 days', CURRENT_TIMESTAMP + INTERVAL '5 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (12, 3, 6, 'Lễ hội Hương Vị Việt', 'le-hoi-huong-vi-viet', 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', CURRENT_TIMESTAMP + INTERVAL '9 days', CURRENT_TIMESTAMP + INTERVAL '9 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (13, 2, 4, 'Workshop Nhiếp Ảnh Đường Phố', 'workshop-nhiep-anh-duong-pho', 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', CURRENT_TIMESTAMP + INTERVAL '12 days', CURRENT_TIMESTAMP + INTERVAL '12 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (14, 2, 1, 'Giai Điệu Thành Phố', 'giai-dieu-thanh-pho', 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', CURRENT_TIMESTAMP + INTERVAL '15 days', CURRENT_TIMESTAMP + INTERVAL '15 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (15, 3, 7, 'Acoustic Mộc - Giai Điệu Cao Nguyên', 'acoustic-moc-giai-dieu-cao-nguyen', 'https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg', CURRENT_TIMESTAMP + INTERVAL '18 days', CURRENT_TIMESTAMP + INTERVAL '18 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (16, 2, 2, 'Ngày Hội Cầu Lông', 'ngay-hoi-cau-long', 'https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg', CURRENT_TIMESTAMP + INTERVAL '24 days', CURRENT_TIMESTAMP + INTERVAL '24 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (17, 3, 5, 'Triển Lãm Ánh Sáng', 'trien-lam-anh-sang', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', CURRENT_TIMESTAMP + INTERVAL '35 days', CURRENT_TIMESTAMP + INTERVAL '35 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (18, 3, 6, 'Không Gian Ẩm Thực Miền Tây', 'khong-gian-am-thuc-mien-tay', 'https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg', CURRENT_TIMESTAMP + INTERVAL '40 days', CURRENT_TIMESTAMP + INTERVAL '40 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (19, 2, 1, 'Giai Điệu Mùa Thu', 'giai-dieu-mua-thu', 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days' + INTERVAL '3 hours', 'PUBLISHED', TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days'),
-    (20, 3, 3, 'Sân Khấu Cuối Tuần', 'san-khau-cuoi-tuan', 'https://res.cloudinary.com/demo/image/upload/cld-sample-5.jpg', CURRENT_TIMESTAMP + INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '3 days' + INTERVAL '3 hours', 'PUBLISHED', FALSE, CURRENT_TIMESTAMP - INTERVAL '30 days');
-
-INSERT INTO shows (show_id, event_id, venue_id, show_name, start_time, end_time, status) VALUES
-    (9, 9, 1, 'Chạy bộ Bình Minh 5K - Suất chính', CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP + INTERVAL '2 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (10, 10, 2, 'Kịch Đêm Trăng - Suất chính', CURRENT_TIMESTAMP + INTERVAL '4 days', CURRENT_TIMESTAMP + INTERVAL '4 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (11, 11, 3, 'Sắc Màu Đương Đại - Suất chính', CURRENT_TIMESTAMP + INTERVAL '5 days', CURRENT_TIMESTAMP + INTERVAL '5 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (12, 12, 5, 'Lễ hội Hương Vị Việt - Suất chính', CURRENT_TIMESTAMP + INTERVAL '9 days', CURRENT_TIMESTAMP + INTERVAL '9 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (13, 13, 2, 'Workshop Nhiếp Ảnh Đường Phố - Suất chính', CURRENT_TIMESTAMP + INTERVAL '12 days', CURRENT_TIMESTAMP + INTERVAL '12 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (14, 14, 1, 'Giai Điệu Thành Phố - Suất chính', CURRENT_TIMESTAMP + INTERVAL '15 days', CURRENT_TIMESTAMP + INTERVAL '15 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (15, 15, 4, 'Acoustic Mộc - Giai Điệu Cao Nguyên - Suất chính', CURRENT_TIMESTAMP + INTERVAL '18 days', CURRENT_TIMESTAMP + INTERVAL '18 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (16, 16, 3, 'Ngày Hội Cầu Lông - Suất chính', CURRENT_TIMESTAMP + INTERVAL '24 days', CURRENT_TIMESTAMP + INTERVAL '24 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (17, 17, 2, 'Triển Lãm Ánh Sáng - Suất chính', CURRENT_TIMESTAMP + INTERVAL '35 days', CURRENT_TIMESTAMP + INTERVAL '35 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (18, 18, 5, 'Không Gian Ẩm Thực Miền Tây - Suất chính', CURRENT_TIMESTAMP + INTERVAL '40 days', CURRENT_TIMESTAMP + INTERVAL '40 days' + INTERVAL '3 hours', 'SCHEDULED'),
-    (19, 19, 1, 'Giai Điệu Mùa Thu - Suất chính', CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days' + INTERVAL '3 hours', 'COMPLETED'),
-    (20, 20, 2, 'Sân Khấu Cuối Tuần - Suất chính', CURRENT_TIMESTAMP + INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '3 days' + INTERVAL '3 hours', 'CANCELLED');
-
-INSERT INTO ticket_types (ticket_type_id, show_id, name, description, price, total_quantity, sold_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
-    (12, 9, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '2 days' - INTERVAL '1 hour'),
-    (13, 10, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 220000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '4 days' - INTERVAL '1 hour'),
-    (14, 11, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '5 days' - INTERVAL '1 hour'),
-    (15, 12, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '9 days' - INTERVAL '1 hour'),
-    (16, 13, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 350000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '12 days' - INTERVAL '1 hour'),
-    (17, 14, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 450000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '15 days' - INTERVAL '1 hour'),
-    (18, 15, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 280000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '18 days' - INTERVAL '1 hour'),
-    (19, 16, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 150000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '24 days' - INTERVAL '1 hour'),
-    (20, 17, 'Vé miễn phí', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 0, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '35 days' - INTERVAL '1 hour'),
-    (21, 18, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 90000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '40 days' - INTERVAL '1 hour'),
-    (22, 19, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 300000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP - INTERVAL '10 days' - INTERVAL '1 hour'),
-    (23, 20, 'Vé tiêu chuẩn', 'Dữ liệu test tìm kiếm và bộ lọc sự kiện.', 180000, 300, 0, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP + INTERVAL '3 days' - INTERVAL '1 hour');
-
-UPDATE events SET end_date = CURRENT_TIMESTAMP + INTERVAL '31 days 3 hours' WHERE event_id = 3;
-
-INSERT INTO shows (show_id, event_id, venue_id, show_name, start_time, end_time, status) VALUES
-    (21, 1, 2, 'NATFU Live Concert - Suất đã hủy', CURRENT_TIMESTAMP + INTERVAL '9 days', CURRENT_TIMESTAMP + INTERVAL '9 days 3 hours', 'CANCELLED'),
-    (22, 3, 3, 'Workshop Backend & ORM - Suất bổ sung', CURRENT_TIMESTAMP + INTERVAL '31 days', CURRENT_TIMESTAMP + INTERVAL '31 days 3 hours', 'SCHEDULED');
-
-INSERT INTO images (image_id, event_id, image_url, image_public_id, type) VALUES
-    (7, NULL, 'https://res.cloudinary.com/demo/image/upload/face_left.jpg', 'face_left', 'AVATAR'),
-    (8, NULL, 'https://res.cloudinary.com/demo/image/upload/face_center.jpg', 'face_center', 'AVATAR'),
-    (9, 9, 'https://res.cloudinary.com/demo/image/upload/bike.jpg', 'bike', 'POSTER'),
-    (10, 10, 'https://res.cloudinary.com/demo/image/upload/couple.jpg', 'couple', 'GALLERY'),
-    (11, 11, 'https://res.cloudinary.com/demo/image/upload/park.jpg', 'park', 'GALLERY'),
-    (12, 12, 'https://res.cloudinary.com/demo/image/upload/balloons.jpg', 'balloons', 'GALLERY'),
-    (13, 13, 'https://res.cloudinary.com/demo/image/upload/street.jpg', 'street', 'POSTER'),
-    (14, 14, 'https://res.cloudinary.com/demo/image/upload/group.jpg', 'group', 'GALLERY'),
-    (15, 15, 'https://res.cloudinary.com/demo/image/upload/beach.jpg', 'beach', 'GALLERY'),
-    (16, 17, 'https://res.cloudinary.com/demo/image/upload/cld-sample.jpg', 'cld-sample', 'GALLERY');
-
-UPDATE users SET avatar_image_id = 7 WHERE user_id = 2;
-UPDATE users SET avatar_image_id = 8 WHERE user_id = 3;
-UPDATE ticket_types SET sale_start_at = CURRENT_TIMESTAMP + INTERVAL '3 days' WHERE show_id = 18;
-
-INSERT INTO bookings (booking_id, user_id, booking_code, contact_name, contact_email, contact_phone, booking_date, expires_at, status, subtotal, total_amount) VALUES
-    (1, 4, 'NATFU-BK-0001', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', CURRENT_TIMESTAMP - INTERVAL '1 days', CURRENT_TIMESTAMP - INTERVAL '1 days' + INTERVAL '15 minutes', 'CONFIRMED', 4400000, 4460000),
-    (2, 4, 'NATFU-BK-0002', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', CURRENT_TIMESTAMP - INTERVAL '2 minutes', CURRENT_TIMESTAMP + INTERVAL '13 minutes', 'PENDING', 3500000, 3520000),
-    (3, 5, 'NATFU-BK-0003', 'Nguyễn Thị Mai Anh', 'customer5@natfu.test', '0900000005', CURRENT_TIMESTAMP - INTERVAL '30 minutes', CURRENT_TIMESTAMP - INTERVAL '15 minutes', 'CANCELLED', 1200000, 1220000),
-    (4, 5, 'NATFU-BK-0004', 'Nguyễn Thị Mai Anh', 'customer5@natfu.test', '0900000005', CURRENT_TIMESTAMP - INTERVAL '20 days', CURRENT_TIMESTAMP - INTERVAL '20 days' + INTERVAL '15 minutes', 'REFUNDED', 650000, 670000),
-    (5, 4, 'NATFU-BK-0005', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', CURRENT_TIMESTAMP - INTERVAL '40 days', CURRENT_TIMESTAMP - INTERVAL '40 days' + INTERVAL '15 minutes', 'CONFIRMED', 1380000, 1420000),
-    (6, 5, 'NATFU-BK-0006', 'Nguyễn Thị Mai Anh', 'customer5@natfu.test', '0900000005', CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP - INTERVAL '3 days' + INTERVAL '15 minutes', 'CONFIRMED', 1200000, 1220000),
-    (7, 4, 'NATFU-BK-0007', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '2 days' + INTERVAL '15 minutes', 'CONFIRMED', 200000, 240000),
-    (8, 4, 'NATFU-BK-0008', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', CURRENT_TIMESTAMP - INTERVAL '1 days', CURRENT_TIMESTAMP - INTERVAL '1 days' + INTERVAL '15 minutes', 'PENDING', 800000, 820000);
-
-INSERT INTO booking_details (booking_detail_id, booking_id, ticket_type_id, quantity, unit_price, subtotal) VALUES
-    (1, 1, 2, 2, 1800000, 3600000),
-    (2, 1, 1, 1, 800000, 800000),
-    (3, 2, 3, 1, 3500000, 3500000),
-    (4, 3, 5, 1, 1200000, 1200000),
-    (5, 4, 9, 1, 650000, 650000),
-    (6, 5, 10, 2, 690000, 1380000),
-    (7, 6, 5, 1, 1200000, 1200000),
-    (8, 7, 6, 2, 100000, 200000),
-    (9, 8, 1, 1, 800000, 800000);
-
-INSERT INTO payments (payment_id, booking_id, transaction_code, gateway_transaction_id, payment_method, amount, status, payment_time, gateway_response) VALUES
-    (1, 1, 'NATFU-TXN-0001', NULL, 'VNPAY', 4460000, 'FAILED', NULL, '{"demo":true,"vnp_ResponseCode":"24"}'),
-    (2, 1, 'NATFU-TXN-0002', 'DEMO-VNPAY-0002', 'VNPAY', 4460000, 'SUCCESS', CURRENT_TIMESTAMP - INTERVAL '1 days' + INTERVAL '5 minutes', '{"demo":true,"vnp_ResponseCode":"00"}'),
-    (3, 2, 'NATFU-TXN-0003', NULL, 'VNPAY', 3520000, 'PENDING', NULL, NULL),
-    (4, 3, 'NATFU-TXN-0004', NULL, 'VNPAY', 1220000, 'FAILED', NULL, '{"demo":true,"vnp_ResponseCode":"24"}'),
-    (5, 4, 'NATFU-TXN-0005', 'DEMO-VNPAY-0005', 'VNPAY', 670000, 'SUCCESS', CURRENT_TIMESTAMP - INTERVAL '20 days' + INTERVAL '5 minutes', '{"demo":true,"vnp_ResponseCode":"00"}'),
-    (6, 5, 'NATFU-TXN-0006', 'DEMO-VNPAY-0006', 'VNPAY', 1420000, 'SUCCESS', CURRENT_TIMESTAMP - INTERVAL '40 days' + INTERVAL '5 minutes', '{"demo":true,"vnp_ResponseCode":"00"}'),
-    (7, 6, 'NATFU-TXN-0007', 'DEMO-VNPAY-0007', 'VNPAY', 1220000, 'SUCCESS', CURRENT_TIMESTAMP - INTERVAL '3 days' + INTERVAL '5 minutes', '{"demo":true,"vnp_ResponseCode":"00"}'),
-    (8, 7, 'NATFU-TXN-0008', 'DEMO-VNPAY-0008', 'VNPAY', 240000, 'SUCCESS', CURRENT_TIMESTAMP - INTERVAL '2 days' + INTERVAL '5 minutes', '{"demo":true,"vnp_ResponseCode":"00"}'),
-    (9, 8, 'NATFU-TXN-0009', NULL, 'VNPAY', 820000, 'PENDING', NULL, NULL);
-
-INSERT INTO tickets (ticket_id, booking_detail_id, ticket_type_id, show_id, ticket_code, status, holder_name, holder_email, holder_phone, qr_code_url, qr_token_hash, is_checked_in, check_in_time, version) VALUES
-    (1, 1, 2, 1, 'NATFU-TICK-0001', 'VALID', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0001', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (2, 1, 2, 1, 'NATFU-TICK-0002', 'VALID', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0002', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (3, 2, 1, 1, 'NATFU-TICK-0003', 'VALID', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0003', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (4, 5, 9, 7, 'NATFU-TICK-0004', 'CANCELLED', 'Nguyễn Thị Mai Anh', 'customer5@natfu.test', '0900000005', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0004', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (5, 6, 10, 8, 'NATFU-TICK-0005', 'USED', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0005', 'UTF8')), 'hex'), TRUE, CURRENT_TIMESTAMP - INTERVAL '30 days' - INTERVAL '30 minutes', 0),
-    (6, 6, 10, 8, 'NATFU-TICK-0006', 'EXPIRED', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0006', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (7, 7, 5, 3, 'NATFU-TICK-0007', 'VALID', 'Nguyễn Thị Mai Anh', 'customer5@natfu.test', '0900000005', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0007', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (8, 8, 6, 4, 'NATFU-TICK-0008', 'VALID', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0008', 'UTF8')), 'hex'), FALSE, NULL, 0),
-    (9, 8, 6, 4, 'NATFU-TICK-0009', 'VALID', 'Nguyễn Hoàng Phúc', 'customer4@natfu.test', '0900000004', NULL, encode(sha256(convert_to('NATFU-DEMO-QR-0009', 'UTF8')), 'hex'), FALSE, NULL, 0);
-
-INSERT INTO event_payment_infos (payment_info_id, event_id, account_holder_name, account_number, bank_name, bank_branch, tax_code) VALUES
-    (1, 1, 'CONG TY NATFU MUSIC', '001234567890', 'Vietcombank', 'Hà Nội', '0012345678'),
-    (2, 2, 'CONG TY ACOUSTIC VIET', '009876543210', 'BIDV', 'TP. Hồ Chí Minh', '0098765432'),
-    (3, 8, 'CONG TY NATFU MUSIC', '001234567890', 'Vietcombank', 'Hà Nội', '0012345678');
-
-INSERT INTO payouts (payout_id, event_id, payout_code, total_revenue, platform_fee, net_amount, status, bank_transaction_code, notes, created_at, transferred_at) VALUES
-    (1, 8, 'NATFU-PAYOUT-0001', 1380000, 69000, 1311000, 'COMPLETED', 'DEMO-BANK-0001', 'Đối soát mẫu sự kiện đã kết thúc.', CURRENT_TIMESTAMP - INTERVAL '29 days', CURRENT_TIMESTAMP - INTERVAL '20 days'),
-    (2, 1, 'NATFU-PAYOUT-0002', 4400000, 220000, 4180000, 'PENDING', NULL, 'Bản ghi đối soát dự kiến; chưa chuyển tiền.', CURRENT_TIMESTAMP - INTERVAL '1 days', NULL),
-    (3, 2, 'NATFU-PAYOUT-0003', 1200000, 60000, 1140000, 'PROCESSING', NULL, 'Bản ghi mẫu trạng thái đang xử lý.', CURRENT_TIMESTAMP - INTERVAL '1 days', NULL),
-    (4, 7, 'NATFU-PAYOUT-0004', 0, 0, 0, 'REJECTED', NULL, 'Sự kiện đã hủy và đơn hàng đã hoàn tiền.', CURRENT_TIMESTAMP - INTERVAL '1 days', NULL);
-
-INSERT INTO refresh_tokens (id, refresh_token, account_id, expiry_date) VALUES
-    (1, 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjdXN0b21lcjRAbmF0ZnUudGVzdCIsInVpZCI6NCwicm9sZSI6IkNVU1RPTUVSIiwic2Vzc2lvblZlcnNpb24iOjEsImp0aSI6ImM1ZDI1OWYzLTE2YzAtNGM4MS04YmM1LTRkYTlhYmVkZWEyNyIsImlhdCI6MTc5MzYyNDczOCwiZXhwIjoxNzk0MjI5NTM4fQ.jJSqEzIZSPfa1rVbbHDGnfl5KwPdshNKYAV6e1I7M2A', 4, '2026-11-09T13:05:38Z'),
-    (2, 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjdXN0b21lcjVAbmF0ZnUudGVzdCIsInVpZCI6NSwicm9sZSI6IkNVU1RPTUVSIiwic2Vzc2lvblZlcnNpb24iOjAsImp0aSI6ImVmZDI5ZDFhLTEyYzgtNDE2MS05OWNjLTQxNWMyOTI0OWFjZSIsImlhdCI6MTczNTY4OTYwMCwiZXhwIjoxNzM2Mjk0NDAwfQ.rL3p4WMEloE-5yj8Z3DUExI5UPboPcYCCNuGgwe33aQ', 5, '2025-01-08T00:00:00Z');
-
--- Sự kiện đầy đủ các phần trên trang chi tiết, gồm sơ đồ minh họa từ Cloudinary Demo.
-INSERT INTO events (event_id, organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status, is_featured) VALUES
-    (21, 2, 1, 'Sắc Màu Âm Nhạc 2026', 'sac-mau-am-nhac-2026', 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1200,h_900/e_colorize:100,co_rgb:FAE8E1/l_text:Arial_68_bold:S%E1%BA%AEC%20M%C3%80U%20%C3%82M%20NH%E1%BA%A0C,co_rgb:A93624/fl_layer_apply,g_north,y_180/l_text:Arial_40_bold:MUSIC%20FESTIVAL%202026,co_rgb:414A52/fl_layer_apply,g_north,y_300/l_text:Arial_32_bold:H%C3%80%20N%E1%BB%98I%20-%20H%E1%BB%92%20CH%C3%8D%20MINH,co_rgb:68727C/fl_layer_apply,g_north,y_410/l_text:Arial_36_bold:GA%20-%20VIP%20-%20VVIP,co_rgb:A93624/fl_layer_apply,g_north,y_530/face_top.jpg', CURRENT_TIMESTAMP + INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '16 days 3 hours', 'PUBLISHED', FALSE);
-
-INSERT INTO shows (show_id, event_id, venue_id, show_name, start_time, end_time, status) VALUES
-    (23, 21, 2, 'Sắc Màu Âm Nhạc - TP. Hồ Chí Minh', CURRENT_TIMESTAMP + INTERVAL '14 days', CURRENT_TIMESTAMP + INTERVAL '14 days 3 hours', 'SCHEDULED'),
-    (24, 21, 1, 'Sắc Màu Âm Nhạc - Hà Nội', CURRENT_TIMESTAMP + INTERVAL '16 days', CURRENT_TIMESTAMP + INTERVAL '16 days 3 hours', 'SCHEDULED');
-
-INSERT INTO ticket_types (ticket_type_id, show_id, name, description, price, total_quantity, sold_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
-    (24, 23, 'GA', 'Khu vực đứng phổ thông với không gian thưởng thức âm nhạc rộng rãi.', 300000, 1000, 50, 6, CURRENT_TIMESTAMP - INTERVAL '7 days', CURRENT_TIMESTAMP + INTERVAL '13 days'),
-    (25, 23, 'VIP', 'Khu vực gần sân khấu, lối vào dành cho khán giả VIP.', 800000, 300, 300, 4, CURRENT_TIMESTAMP - INTERVAL '7 days', CURRENT_TIMESTAMP + INTERVAL '13 days'),
-    (26, 23, 'VVIP', 'Khu vực trung tâm gần sân khấu, ghế ngồi và hướng nhìn ưu tiên.', 1500000, 80, 0, 2, CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP + INTERVAL '13 days'),
-    (27, 23, 'Vé mời', 'Vé tham dự miễn phí với số lượng giới hạn tại khu GA.', 0, 20, 0, 1, CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '13 days'),
-    (28, 24, 'GA Hà Nội', 'Khu vực đứng phổ thông tại đêm diễn Hà Nội.', 350000, 800, 0, 6, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '15 days'),
-    (29, 24, 'VIP Hà Nội', 'Khu vực khán giả VIP gần sân khấu tại Hà Nội.', 900000, 200, 0, 4, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '15 days'),
-    (30, 24, 'VVIP Hà Nội', 'Hạng vé có ghế ngồi và hướng nhìn trung tâm sân khấu.', 1800000, 50, 0, 2, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '15 days');
-
-INSERT INTO images (image_id, event_id, image_url, image_public_id, type) VALUES
-    (17, 21, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1200,h_900/e_colorize:100,co_rgb:F6F4EF/l_text:Arial_40_bold:S%C6%A0%20%C4%90%E1%BB%92%20KHU%20V%E1%BB%B0C,co_rgb:20252B/fl_layer_apply,g_north,y_30/l_text:Arial_46_bold:S%C3%82N%20KH%E1%BA%A4U,co_rgb:FFFFFF/b_rgb:20252B,c_mpad,w_980,h_130/fl_layer_apply,g_north,y_110/l_text:Arial_36_bold:VVIP,co_rgb:FFFFFF/b_rgb:A93624,c_mpad,w_900,h_120/fl_layer_apply,g_north,y_280/l_text:Arial_36_bold:VIP,co_rgb:A93624/b_rgb:F6C7BA,c_mpad,w_1000,h_130/fl_layer_apply,g_north,y_430/l_text:Arial_36_bold:GA,co_rgb:414A52/b_rgb:E2DED5,c_mpad,w_1000,h_140/fl_layer_apply,g_north,y_590/l_text:Arial_28_bold:C%E1%BB%94NG%20V%C3%80O,co_rgb:68727C/fl_layer_apply,g_north,y_800/cloudinary_icon.jpg', 'cloudinary_icon', 'SEAT_MAP'),
-    (18, 21, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1200,h_900/e_colorize:100,co_rgb:FAE8E1/l_text:Arial_68_bold:S%E1%BA%AEC%20M%C3%80U%20%C3%82M%20NH%E1%BA%A0C,co_rgb:A93624/fl_layer_apply,g_north,y_180/l_text:Arial_40_bold:MUSIC%20FESTIVAL%202026,co_rgb:414A52/fl_layer_apply,g_north,y_300/l_text:Arial_32_bold:H%C3%80%20N%E1%BB%98I%20-%20H%E1%BB%92%20CH%C3%8D%20MINH,co_rgb:68727C/fl_layer_apply,g_north,y_410/l_text:Arial_36_bold:GA%20-%20VIP%20-%20VVIP,co_rgb:A93624/fl_layer_apply,g_north,y_530/face_top.jpg', 'face_top', 'BANNER'),
-    (19, 21, 'https://res.cloudinary.com/demo/image/upload/dancer.jpg', 'dancer', 'GALLERY'),
-    (20, 21, 'https://res.cloudinary.com/demo/image/upload/samples/people/jazz.jpg', 'samples/people/jazz', 'POSTER'),
-    (21, 21, 'https://res.cloudinary.com/demo/image/upload/samples/food/spices.jpg', 'samples/food/spices', 'GALLERY');
-
--- Mỗi sự kiện công khai có một ảnh giới thiệu; bản nháp chưa có ảnh để NULL.
-INSERT INTO images (image_id, event_id, image_url, image_public_id, type) VALUES
-    (22, 1, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:NATFU%20Live%20Concert,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:%C3%82m%20nh%E1%BA%A1c%20v%C3%A0%20c%E1%BA%A3m%20x%C3%BAc.%0AK%E1%BA%BFt%20n%E1%BB%91i%20v%C3%A0%20s%E1%BA%BB%20chia.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/imagecon-group.jpg', 'samples/imagecon-group', 'INTRODUCTION'),
-    (23, 2, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:%C4%90%C3%AAm%20nh%E1%BA%A1c%20Acoustic%20Vi%E1%BB%87t,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Giai%20%C4%91i%E1%BB%87u%20m%E1%BB%99c%20m%E1%BA%A1c.%0AKh%C3%B4ng%20gian%20g%E1%BA%A7n%20g%C5%A9i.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/people/kitchen-bar.jpg', 'samples/people/kitchen-bar', 'INTRODUCTION'),
-    (24, 3, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Workshop%20Backend%20v%C3%A0%20ORM,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Chia%20s%E1%BA%BB%20ki%E1%BA%BFn%20th%E1%BB%A9c.%0AC%C3%B9ng%20h%E1%BB%8Dc%20h%E1%BB%8Fi%20v%C3%A0%20th%E1%BB%B1c%20h%C3%A0nh.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/cloudinary-group.jpg', 'samples/cloudinary-group', 'INTRODUCTION'),
-    (25, 8, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Concert%20%C4%91%C3%A3%20k%E1%BA%BFt%20th%C3%BAc,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:%C3%82m%20nh%E1%BA%A1c%20v%C3%A0%20c%E1%BA%A3m%20x%C3%BAc.%0AK%E1%BA%BFt%20n%E1%BB%91i%20v%C3%A0%20s%E1%BA%BB%20chia.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/landscapes/nature-mountains.jpg', 'samples/landscapes/nature-mountains', 'INTRODUCTION'),
-    (26, 9, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Ch%E1%BA%A1y%20b%E1%BB%99%20B%C3%ACnh%20Minh%205K,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Th%E1%BB%83%20thao%20v%C3%A0%20s%E1%BB%A9c%20kh%E1%BB%8Fe.%0AK%E1%BA%BFt%20n%E1%BB%91i%20c%E1%BB%99ng%20%C4%91%E1%BB%93ng.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/people/bicycle.jpg', 'samples/people/bicycle', 'INTRODUCTION'),
-    (27, 10, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:K%E1%BB%8Bch%20%C4%90%C3%AAm%20Tr%C4%83ng,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:S%C3%A2n%20kh%E1%BA%A5u%20v%C3%A0%20ngh%E1%BB%87%20thu%E1%BA%ADt.%0AC%C3%B9ng%20tr%E1%BA%A3i%20nghi%E1%BB%87m.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/people/smiling-man.jpg', 'samples/people/smiling-man', 'INTRODUCTION'),
-    (28, 11, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:S%E1%BA%AFc%20M%C3%A0u%20%C4%90%C6%B0%C6%A1ng%20%C4%90%E1%BA%A1i,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Kh%C3%A1m%20ph%C3%A1%20ngh%E1%BB%87%20thu%E1%BA%ADt.%0AC%E1%BA%A3m%20nh%E1%BA%ADn%20v%C3%A0%20s%C3%A1ng%20t%E1%BA%A1o.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/landscapes/architecture-signs.jpg', 'samples/landscapes/architecture-signs', 'INTRODUCTION'),
-    (29, 12, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:L%E1%BB%85%20h%E1%BB%99i%20H%C6%B0%C6%A1ng%20V%E1%BB%8B%20Vi%E1%BB%87t,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:V%C4%83n%20h%C3%B3a%20v%C3%A0%20%E1%BA%A9m%20th%E1%BB%B1c.%0ATr%E1%BA%A3i%20nghi%E1%BB%87m%20l%E1%BB%85%20h%E1%BB%99i.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/food/dessert.jpg', 'samples/food/dessert', 'INTRODUCTION'),
-    (30, 13, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Workshop%20Nhi%E1%BA%BFp%20%E1%BA%A2nh%20%C4%90%C6%B0%E1%BB%9Dng%20Ph%E1%BB%91,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Chia%20s%E1%BA%BB%20ki%E1%BA%BFn%20th%E1%BB%A9c.%0AC%C3%B9ng%20h%E1%BB%8Dc%20h%E1%BB%8Fi%20v%C3%A0%20th%E1%BB%B1c%20h%C3%A0nh.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/docs/camera.jpg', 'docs/camera', 'INTRODUCTION'),
-    (31, 14, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Giai%20%C4%90i%E1%BB%87u%20Th%C3%A0nh%20Ph%E1%BB%91,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:%C3%82m%20nh%E1%BA%A1c%20v%C3%A0%20c%E1%BA%A3m%20x%C3%BAc.%0AK%E1%BA%BFt%20n%E1%BB%91i%20v%C3%A0%20s%E1%BA%BB%20chia.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/landscapes/girl-urban-view.jpg', 'samples/landscapes/girl-urban-view', 'INTRODUCTION'),
-    (32, 15, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Acoustic%20M%E1%BB%99c%20-%20Giai%20%C4%90i%E1%BB%87u%20Cao%20Nguy%C3%AAn,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Giai%20%C4%91i%E1%BB%87u%20m%E1%BB%99c%20m%E1%BA%A1c.%0AKh%C3%B4ng%20gian%20g%E1%BA%A7n%20g%C5%A9i.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/landscapes/landscape-panorama.jpg', 'samples/landscapes/landscape-panorama', 'INTRODUCTION'),
-    (33, 16, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Ng%C3%A0y%20H%E1%BB%99i%20C%E1%BA%A7u%20L%C3%B4ng,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Th%E1%BB%83%20thao%20v%C3%A0%20s%E1%BB%A9c%20kh%E1%BB%8Fe.%0AK%E1%BA%BFt%20n%E1%BB%91i%20c%E1%BB%99ng%20%C4%91%E1%BB%93ng.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/bike.jpg', 'samples/bike', 'INTRODUCTION'),
-    (34, 17, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Tri%E1%BB%83n%20L%C3%A3m%20%C3%81nh%20S%C3%A1ng,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:Kh%C3%A1m%20ph%C3%A1%20ngh%E1%BB%87%20thu%E1%BA%ADt.%0AC%E1%BA%A3m%20nh%E1%BA%ADn%20v%C3%A0%20s%C3%A1ng%20t%E1%BA%A1o.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/landscapes/beach-boat.jpg', 'samples/landscapes/beach-boat', 'INTRODUCTION'),
-    (35, 18, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Kh%C3%B4ng%20Gian%20%E1%BA%A8m%20Th%E1%BB%B1c%20Mi%E1%BB%81n%20T%C3%A2y,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:V%C4%83n%20h%C3%B3a%20v%C3%A0%20%E1%BA%A9m%20th%E1%BB%B1c.%0ATr%E1%BA%A3i%20nghi%E1%BB%87m%20l%E1%BB%85%20h%E1%BB%99i.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/food/pot-mussels.jpg', 'samples/food/pot-mussels', 'INTRODUCTION'),
-    (36, 19, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:Giai%20%C4%90i%E1%BB%87u%20M%C3%B9a%20Thu,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:%C3%82m%20nh%E1%BA%A1c%20v%C3%A0%20c%E1%BA%A3m%20x%C3%BAc.%0AK%E1%BA%BFt%20n%E1%BB%91i%20v%C3%A0%20s%E1%BA%BB%20chia.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/yellow_tulip.jpg', 'yellow_tulip', 'INTRODUCTION'),
-    (37, 20, 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:S%C3%A2n%20Kh%E1%BA%A5u%20Cu%E1%BB%91i%20Tu%E1%BA%A7n,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:S%C3%A2n%20kh%E1%BA%A5u%20v%C3%A0%20ngh%E1%BB%87%20thu%E1%BA%ADt.%0AC%C3%B9ng%20tr%E1%BA%A3i%20nghi%E1%BB%87m.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/balloons.jpg', 'samples/balloons', 'INTRODUCTION');
-
-UPDATE events SET description_image_id = 22 WHERE event_id = 1;
-UPDATE events SET description_image_id = 23 WHERE event_id = 2;
-UPDATE events SET description_image_id = 24 WHERE event_id = 3;
-UPDATE events SET description_image_id = 25 WHERE event_id = 8;
-UPDATE events SET description_image_id = 26 WHERE event_id = 9;
-UPDATE events SET description_image_id = 27 WHERE event_id = 10;
-UPDATE events SET description_image_id = 28 WHERE event_id = 11;
-UPDATE events SET description_image_id = 29 WHERE event_id = 12;
-UPDATE events SET description_image_id = 30 WHERE event_id = 13;
-UPDATE events SET description_image_id = 31 WHERE event_id = 14;
-UPDATE events SET description_image_id = 32 WHERE event_id = 15;
-UPDATE events SET description_image_id = 33 WHERE event_id = 16;
-UPDATE events SET description_image_id = 34 WHERE event_id = 17;
-UPDATE events SET description_image_id = 35 WHERE event_id = 18;
-UPDATE events SET description_image_id = 36 WHERE event_id = 19;
-UPDATE events SET description_image_id = 37 WHERE event_id = 20;
-UPDATE images SET image_url = 'https://res.cloudinary.com/demo/image/upload/c_fill,w_1000,h_560/c_pad,w_1000,h_1600,g_north,b_rgb:F6F4EF/l_text:Arial_30_bold:NATFU%20TICKET,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_640/l_text:Arial_42_bold:S%E1%BA%AFc%20M%C3%A0u%20%C3%82m%20Nh%E1%BA%A1c%202026,co_rgb:20252B/c_limit,w_880/fl_layer_apply,g_north,y_740/l_text:Arial_34_bold:%C3%82m%20nh%E1%BA%A1c%20v%C3%A0%20c%E1%BA%A3m%20x%C3%BAc.%0AK%E1%BA%BFt%20n%E1%BB%91i%20v%C3%A0%20s%E1%BA%BB%20chia.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_920/l_text:Arial_32_bold:L%E1%BB%8Bch%20di%E1%BB%85n%20v%C3%A0%20c%C3%A1c%20h%E1%BA%A1ng%20v%C3%A9%0AXem%20th%C3%B4ng%20tin%20b%C3%AAn%20d%C6%B0%E1%BB%9Bi.,co_rgb:414A52/c_limit,w_880/fl_layer_apply,g_north,y_1180/l_text:Arial_28_bold:Tr%C3%A2n%20tr%E1%BB%8Dng%20ch%C3%A0o%20%C4%91%C3%B3n%20b%E1%BA%A1n.,co_rgb:A93624/c_limit,w_880/fl_layer_apply,g_north,y_1450/samples/people/jazz.jpg', type = 'INTRODUCTION' WHERE image_id = 20;
-UPDATE events SET description_image_id = 20 WHERE event_id = 21;
-
 PERFORM setval(pg_get_serial_sequence('accounts', 'account_id'), COALESCE(MAX(account_id), 1), MAX(account_id) IS NOT NULL) FROM accounts;
 PERFORM setval(pg_get_serial_sequence('users', 'user_id'), COALESCE(MAX(user_id), 1), MAX(user_id) IS NOT NULL) FROM users;
 PERFORM setval(pg_get_serial_sequence('categories', 'category_id'), COALESCE(MAX(category_id), 1), MAX(category_id) IS NOT NULL) FROM categories;
-PERFORM setval(pg_get_serial_sequence('venues', 'venue_id'), COALESCE(MAX(venue_id), 1), MAX(venue_id) IS NOT NULL) FROM venues;
-PERFORM setval(pg_get_serial_sequence('events', 'event_id'), COALESCE(MAX(event_id), 1), MAX(event_id) IS NOT NULL) FROM events;
-PERFORM setval(pg_get_serial_sequence('shows', 'show_id'), COALESCE(MAX(show_id), 1), MAX(show_id) IS NOT NULL) FROM shows;
-PERFORM setval(pg_get_serial_sequence('images', 'image_id'), COALESCE(MAX(image_id), 1), MAX(image_id) IS NOT NULL) FROM images;
-PERFORM setval(pg_get_serial_sequence('ticket_types', 'ticket_type_id'), COALESCE(MAX(ticket_type_id), 1), MAX(ticket_type_id) IS NOT NULL) FROM ticket_types;
-PERFORM setval(pg_get_serial_sequence('bookings', 'booking_id'), COALESCE(MAX(booking_id), 1), MAX(booking_id) IS NOT NULL) FROM bookings;
-PERFORM setval(pg_get_serial_sequence('booking_details', 'booking_detail_id'), COALESCE(MAX(booking_detail_id), 1), MAX(booking_detail_id) IS NOT NULL) FROM booking_details;
-PERFORM setval(pg_get_serial_sequence('payments', 'payment_id'), COALESCE(MAX(payment_id), 1), MAX(payment_id) IS NOT NULL) FROM payments;
-PERFORM setval(pg_get_serial_sequence('tickets', 'ticket_id'), COALESCE(MAX(ticket_id), 1), MAX(ticket_id) IS NOT NULL) FROM tickets;
-PERFORM setval(pg_get_serial_sequence('event_payment_infos', 'payment_info_id'), COALESCE(MAX(payment_info_id), 1), MAX(payment_info_id) IS NOT NULL) FROM event_payment_infos;
-PERFORM setval(pg_get_serial_sequence('payouts', 'payout_id'), COALESCE(MAX(payout_id), 1), MAX(payout_id) IS NOT NULL) FROM payouts;
-PERFORM setval(pg_get_serial_sequence('refresh_tokens', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM refresh_tokens;
 
-
--- Chỉ số và trạng thái dữ liệu mẫu.
-UPDATE bookings SET platform_fee_amount=total_amount-subtotal WHERE idempotency_key IS NULL;
-UPDATE bookings SET status='CANCELLED',cancel_reason='HOLD_EXPIRED',cancelled_at=CURRENT_TIMESTAMP WHERE status='PENDING' AND expires_at<=CURRENT_TIMESTAMP;
-UPDATE ticket_types t SET reserved_quantity=COALESCE((SELECT SUM(d.quantity) FROM booking_details d JOIN bookings b USING(booking_id) WHERE d.ticket_type_id=t.ticket_type_id AND b.status='PENDING'),0);
 CREATE UNIQUE INDEX ux_booking_one_pending ON bookings(user_id) WHERE status='PENDING';
 CREATE UNIQUE INDEX ux_booking_request ON bookings(user_id,idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX ix_booking_expiration ON bookings(expires_at,booking_id) WHERE status='PENDING';
@@ -747,5 +483,383 @@ BEGIN
           )
       );
 END $upgrade_payment_info_reminder$;
+
+
+-- Nạp dữ liệu mẫu theo giờ Việt Nam. Chỉ bật reset_demo khi cần thay bộ dữ liệu.
+DO $load$
+DECLARE
+    reset_demo CONSTANT boolean := FALSE;
+    admin_id bigint;
+    aid bigint;
+    uid bigint;
+    vid bigint;
+    eid bigint;
+    sid bigint;
+    img bigint;
+BEGIN
+    IF reset_demo THEN
+        IF (SELECT count(*) FROM accounts WHERE role='ADMIN') <> 1 THEN
+            RAISE EXCEPTION 'Chỉ đặt lại khi có đúng một tài khoản admin.';
+        END IF;
+        SELECT account_id INTO STRICT admin_id FROM accounts WHERE role='ADMIN';
+        IF EXISTS (SELECT 1 FROM users u JOIN images i ON u.avatar_image_id=i.image_id
+                   WHERE u.account_id=admin_id AND i.event_id IS NOT NULL) THEN
+            RAISE EXCEPTION 'Ảnh đại diện admin đang liên kết với sự kiện.';
+        END IF;
+        DELETE FROM sandbox_transfers;
+        DELETE FROM cancellation_emails;
+        DELETE FROM refunds;
+        DELETE FROM payment_receipts;
+        DELETE FROM tickets;
+        DELETE FROM payments;
+        DELETE FROM booking_details;
+        DELETE FROM bookings;
+        DELETE FROM payouts;
+        DELETE FROM event_payment_infos;
+        DELETE FROM map_zones;
+        DELETE FROM staff_assignments;
+        DELETE FROM refresh_tokens;
+        DELETE FROM admin_audit_logs;
+        DELETE FROM banners;
+        DELETE FROM ticket_types;
+        DELETE FROM shows;
+        UPDATE events SET description_image_id=NULL WHERE description_image_id IS NOT NULL;
+        UPDATE users SET avatar_image_id=NULL WHERE account_id <> admin_id AND avatar_image_id IS NOT NULL;
+        DELETE FROM images WHERE image_id NOT IN (SELECT avatar_image_id FROM users WHERE account_id=admin_id AND avatar_image_id IS NOT NULL);
+        DELETE FROM events;
+        DELETE FROM venues;
+        DELETE FROM users WHERE account_id <> admin_id;
+        DELETE FROM accounts WHERE account_id <> admin_id;
+        DELETE FROM system_settings;
+        INSERT INTO system_settings(settings_id, version, ticket_hold_minutes, max_tickets_per_order,
+            platform_fee_percent, enable_refunds, refund_deadline_hours, platform_name, support_email, support_phone, maintenance_mode)
+        VALUES (1, 0, 15, 10, 5.00, TRUE, 48, 'NATFU Ticket', 'support@natfu.ticket.vn', '19006868', FALSE)
+        ON CONFLICT (settings_id) DO NOTHING;
+    ELSIF EXISTS (SELECT 1 FROM accounts WHERE role <> 'ADMIN')
+       OR EXISTS (SELECT 1 FROM events) OR EXISTS (SELECT 1 FROM venues) THEN
+        RETURN;
+    END IF;
+
+    IF (SELECT count(*) FROM accounts WHERE role='ADMIN') <> 1
+       OR (SELECT count(*) FROM users) <> 1 THEN
+        RAISE EXCEPTION 'Cần đúng một admin có hồ sơ người dùng.';
+    END IF;
+
+    -- CT MUSIC ENTERTAINMENT
+    INSERT INTO accounts(email, password_hash, role, is_active, is_email_verified)
+        VALUES ('ct.music.entertainment@natfu.test', '$2a$10$RkMi677OO.SP4cM3vu/9huWuV/69VcUnY/Cv6mJaoUzJwOBw1uR.i', 'ORGANIZER', TRUE, TRUE) RETURNING account_id INTO aid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (NULL, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027205/natfu_ticket/events_2027/ct-music-entertainment/avatar-21544df71623cd.png', 'natfu_ticket/events_2027/ct-music-entertainment/avatar-21544df71623cd', 'AVATAR') RETURNING image_id INTO img;
+    INSERT INTO users(account_id, full_name, phone, avatar_image_id)
+        VALUES (aid, 'CT MUSIC ENTERTAINMENT', NULL, img) RETURNING user_id INTO uid;
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Sân Vận Động Bến Tre', 'Sân Vận Động Bến Tre, Tỉnh Vĩnh Long', 'Vĩnh Long', 10000) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='music' AND is_active),
+                'CT MUSIC FEST CONCERT 2027 BẾN TRE', 'ct-music-fest-concert-2027-ben-tre', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027207/natfu_ticket/events_2027/ct-music-entertainment/poster-5f4e7233045769.webp',
+                '2027-01-30T19:00:00+07:00', '2027-01-30T23:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027208/natfu_ticket/events_2027/ct-music-entertainment/introduction-42b39e882b1e50.jpg', 'natfu_ticket/events_2027/ct-music-entertainment/introduction-42b39e882b1e50', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027207/natfu_ticket/events_2027/ct-music-entertainment/poster-5f4e7233045769.webp', 'natfu_ticket/events_2027/ct-music-entertainment/poster-5f4e7233045769', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027209/natfu_ticket/events_2027/ct-music-entertainment/seat_map-f9ff74681e96c1.jpg', 'natfu_ticket/events_2027/ct-music-entertainment/seat_map-f9ff74681e96c1', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'CT MUSIC FEST CONCERT 2027 BẾN TRE – 30/01/2027', '2027-01-30T19:00:00+07:00', '2027-01-30T23:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'VVIP', 'Ghế bar, đồ ăn và thức uống, tham dự soundcheck, lightstick, vòng tay VVIP và quà lưu niệm.', '#D49E31', 1799000, 200, 4, '2026-12-01T10:00:00+07:00', '2027-01-30T18:00:00+07:00'),
+        (sid, 'FANZONE', 'Vé đứng, tham dự soundcheck, lightstick, vòng tay FANZONE và quà lưu niệm.', '#64B53F', 1199000, 1800, 6, '2026-12-01T10:00:00+07:00', '2027-01-30T18:00:00+07:00'),
+        (sid, 'PASSION', 'Vé đứng, vòng tay PASSION.', '#B8206B', 799000, 2000, 8, '2026-12-01T10:00:00+07:00', '2027-01-30T18:00:00+07:00'),
+        (sid, 'FUN', 'Vé đứng, vòng tay FUN.', '#59B8CA', 599000, 2500, 8, '2026-12-01T10:00:00+07:00', '2027-01-30T18:00:00+07:00'),
+        (sid, 'LOVE', 'Vé ngồi khán đài, tự chọn chỗ khi đến sân, kèm vòng tay LOVE.', '#7455B3', 399000, 3500, 8, '2026-12-01T10:00:00+07:00', '2027-01-30T18:00:00+07:00');
+
+    -- Tán Sắc Lab
+    INSERT INTO accounts(email, password_hash, role, is_active, is_email_verified)
+        VALUES ('organizer@natfu.test', '$2a$10$wNwQRoX49TdMxq/lQd2uqu/IN.YNFD90w1Qf0YOyAc/om4xH5YBme', 'ORGANIZER', TRUE, TRUE) RETURNING account_id INTO aid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (NULL, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027212/natfu_ticket/events_2027/tansac/avatar-29799207c1eaf1.png', 'natfu_ticket/events_2027/tansac/avatar-29799207c1eaf1', 'AVATAR') RETURNING image_id INTO img;
+    INSERT INTO users(account_id, full_name, phone, avatar_image_id)
+        VALUES (aid, 'Tán Sắc Lab', '0900002704', img) RETURNING user_id INTO uid;
+
+    -- CÁ VOI BAY – Kịch rối ánh sáng
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Nhà hát Vệt Trăng', '12 đường Vịnh Sao, phường Hải Châu, Đà Nẵng', 'Đà Nẵng', 304) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='stage' AND is_active),
+                'CÁ VOI BAY – Kịch rối ánh sáng', 'ca-voi-bay-kich-roi-anh-sang', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027208/natfu_ticket/events_2027/domdom/poster-47c8cf0c15af90.webp',
+                '2027-02-20T15:00:00+07:00', '2027-02-20T20:20:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027209/natfu_ticket/events_2027/domdom/introduction-725a26ed566b37.jpg', 'natfu_ticket/events_2027/domdom/introduction-725a26ed566b37', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027208/natfu_ticket/events_2027/domdom/poster-47c8cf0c15af90.webp', 'natfu_ticket/events_2027/domdom/poster-47c8cf0c15af90', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027209/natfu_ticket/events_2027/domdom/banner-3cda578b9928ff.webp', 'natfu_ticket/events_2027/domdom/banner-3cda578b9928ff', 'BANNER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027209/natfu_ticket/events_2027/domdom/seat_map-b092e46d9f7759.jpg', 'natfu_ticket/events_2027/domdom/seat_map-b092e46d9f7759', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'CÁ VOI BAY – Suất chiều 15:00, 20/02/2027', '2027-02-20T15:00:00+07:00', '2027-02-20T16:20:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'Sao Biển', 'Ghế trung tâm gần sân khấu, kèm một bộ gấp cá voi giấy.', '#FFCE68', 390000, 48, 4, '2026-12-20T08:00:00+07:00', '2027-02-20T14:30:00+07:00'),
+        (sid, 'Cánh Trái', 'Ghế bên trái khán phòng theo hướng nhìn lên sân khấu.', '#6BD3CC', 260000, 44, 6, '2026-12-20T08:00:00+07:00', '2027-02-20T14:30:00+07:00'),
+        (sid, 'Cánh Phải', 'Ghế bên phải khán phòng theo hướng nhìn lên sân khấu.', '#8EB6FA', 260000, 44, 6, '2026-12-20T08:00:00+07:00', '2027-02-20T14:30:00+07:00'),
+        (sid, 'Trăng Non', 'Ghế giữa khán phòng, sau khu Sao Biển.', '#CDA6F5', 310000, 72, 6, '2026-12-20T08:00:00+07:00', '2027-02-20T14:30:00+07:00'),
+        (sid, 'Sóng Xa', 'Dãy ghế phía sau, nhìn bao quát sân khấu và màn rối.', '#FF9B9F', 180000, 96, 8, '2026-12-20T08:00:00+07:00', '2027-02-20T14:30:00+07:00');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'CÁ VOI BAY – Suất tối 19:00, 20/02/2027', '2027-02-20T19:00:00+07:00', '2027-02-20T20:20:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'Sao Biển', 'Ghế trung tâm gần sân khấu, kèm một bộ gấp cá voi giấy.', '#FFCE68', 390000, 48, 4, '2026-12-20T08:00:00+07:00', '2027-02-20T18:30:00+07:00'),
+        (sid, 'Cánh Trái', 'Ghế bên trái khán phòng theo hướng nhìn lên sân khấu.', '#6BD3CC', 260000, 44, 6, '2026-12-20T08:00:00+07:00', '2027-02-20T18:30:00+07:00'),
+        (sid, 'Cánh Phải', 'Ghế bên phải khán phòng theo hướng nhìn lên sân khấu.', '#8EB6FA', 260000, 44, 6, '2026-12-20T08:00:00+07:00', '2027-02-20T18:30:00+07:00'),
+        (sid, 'Trăng Non', 'Ghế giữa khán phòng, sau khu Sao Biển.', '#CDA6F5', 310000, 72, 6, '2026-12-20T08:00:00+07:00', '2027-02-20T18:30:00+07:00'),
+        (sid, 'Sóng Xa', 'Dãy ghế phía sau, nhìn bao quát sân khấu và màn rối.', '#FF9B9F', 180000, 96, 8, '2026-12-20T08:00:00+07:00', '2027-02-20T18:30:00+07:00');
+
+    -- HỘI BẾP LỬA – Lễ hội ẩm thực ven sông
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Sân vườn Bến Chài', '52 đường Bờ Me, phường Ninh Kiều, Cần Thơ', 'Cần Thơ', 432) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='festival' AND is_active),
+                'HỘI BẾP LỬA – Lễ hội ẩm thực ven sông', 'hoi-bep-lua-le-hoi-am-thuc-ven-song', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027210/natfu_ticket/events_2027/bepmua/poster-5340657d5ab5a7.webp',
+                '2027-03-13T16:30:00+07:00', '2027-03-13T21:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027211/natfu_ticket/events_2027/bepmua/introduction-2f7b96d652b2ee.jpg', 'natfu_ticket/events_2027/bepmua/introduction-2f7b96d652b2ee', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027210/natfu_ticket/events_2027/bepmua/poster-5340657d5ab5a7.webp', 'natfu_ticket/events_2027/bepmua/poster-5340657d5ab5a7', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027210/natfu_ticket/events_2027/bepmua/banner-ae2c7d91398f1a.webp', 'natfu_ticket/events_2027/bepmua/banner-ae2c7d91398f1a', 'BANNER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027211/natfu_ticket/events_2027/bepmua/seat_map-d2b828df199085.jpg', 'natfu_ticket/events_2027/bepmua/seat_map-d2b828df199085', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'HỘI BẾP LỬA – Đêm hội ven sông 16:30, 13/03/2027', '2027-03-13T16:30:00+07:00', '2027-03-13T21:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'Sân Tre', 'Khu bàn chung cạnh chợ, kèm hai phiếu món.', '#99CE80', 160000, 200, 8, '2026-12-23T10:00:00+07:00', '2027-03-13T16:00:00+07:00'),
+        (sid, 'Hiên Đèn', 'Chỗ ngồi dưới mái hiên, kèm bốn phiếu món và một nước trái cây.', '#F9C958', 290000, 120, 6, '2026-12-23T10:00:00+07:00', '2027-03-13T16:00:00+07:00'),
+        (sid, 'Bờ Sông', 'Chỗ ngồi ven sông, kèm sáu phiếu món và một nước trái cây.', '#71D2CE', 420000, 80, 6, '2026-12-23T10:00:00+07:00', '2027-03-13T16:00:00+07:00'),
+        (sid, 'Bàn Đầu Bếp', 'Ghế bên bếp trình diễn, thực đơn thử vị do đầu bếp phục vụ và hai phiếu món.', '#FF916A', 650000, 32, 4, '2026-12-23T10:00:00+07:00', '2027-03-13T16:00:00+07:00');
+
+    -- IN NẮNG – Workshop in tranh khắc gỗ
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Xưởng in Hiên Vàng', '18 ngõ Màu Chàm, phường Tây Hồ, Hà Nội', 'Hà Nội', 28) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='workshop' AND is_active),
+                'IN NẮNG – Workshop in tranh khắc gỗ', 'in-nang-workshop-in-tranh-khac-go', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027212/natfu_ticket/events_2027/mocban/poster-80f41080b0c01d.webp',
+                '2027-01-23T09:00:00+07:00', '2027-01-23T16:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027212/natfu_ticket/events_2027/mocban/introduction-71ef457277478c.jpg', 'natfu_ticket/events_2027/mocban/introduction-71ef457277478c', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027212/natfu_ticket/events_2027/mocban/poster-80f41080b0c01d.webp', 'natfu_ticket/events_2027/mocban/poster-80f41080b0c01d', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027211/natfu_ticket/events_2027/mocban/banner-841fa391ac2e07.webp', 'natfu_ticket/events_2027/mocban/banner-841fa391ac2e07', 'BANNER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027212/natfu_ticket/events_2027/mocban/seat_map-ba4e5d195a39de.jpg', 'natfu_ticket/events_2027/mocban/seat_map-ba4e5d195a39de', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'IN NẮNG – Ca sáng 09:00, 23/01/2027', '2027-01-23T09:00:00+07:00', '2027-01-23T11:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'Bàn Mộc', 'In hai tranh khổ A5 trên giấy dó từ bộ ván khắc có sẵn.', '#8FD3C1', 320000, 12, 4, '2026-12-15T09:00:00+07:00', '2027-01-23T08:00:00+07:00'),
+        (sid, 'Bàn Chàm', 'In hai tranh A5 và một túi vải bằng mực chàm.', '#89B9F9', 450000, 10, 4, '2026-12-15T09:00:00+07:00', '2027-01-23T08:00:00+07:00'),
+        (sid, 'Bàn Son', 'In hai tranh, một túi vải và khắc con dấu cá nhân cùng trợ giảng.', '#FF9970', 590000, 6, 2, '2026-12-15T09:00:00+07:00', '2027-01-23T08:00:00+07:00');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'IN NẮNG – Ca chiều 14:00, 23/01/2027', '2027-01-23T14:00:00+07:00', '2027-01-23T16:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'Bàn Mộc', 'In hai tranh khổ A5 trên giấy dó từ bộ ván khắc có sẵn.', '#8FD3C1', 320000, 12, 4, '2026-12-15T09:00:00+07:00', '2027-01-23T13:00:00+07:00'),
+        (sid, 'Bàn Chàm', 'In hai tranh A5 và một túi vải bằng mực chàm.', '#89B9F9', 450000, 10, 4, '2026-12-15T09:00:00+07:00', '2027-01-23T13:00:00+07:00'),
+        (sid, 'Bàn Son', 'In hai tranh, một túi vải và khắc con dấu cá nhân cùng trợ giảng.', '#FF9970', 590000, 6, 2, '2026-12-15T09:00:00+07:00', '2027-01-23T13:00:00+07:00');
+
+    -- VẠCH BA – Cúp bóng rổ đường phố 3×3
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Sân bóng rổ Bến Gió', '36 đường Sân Gạch, phường An Khánh, TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 600) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='sports' AND is_active),
+                'VẠCH BA – Cúp bóng rổ đường phố 3×3', 'vach-ba-cup-bong-ro-duong-pho-3-3', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027213/natfu_ticket/events_2027/batnhay/poster-18f28da3fcc059.webp',
+                '2027-01-31T16:00:00+07:00', '2027-01-31T20:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027214/natfu_ticket/events_2027/batnhay/introduction-32ff1f25f351be.jpg', 'natfu_ticket/events_2027/batnhay/introduction-32ff1f25f351be', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027213/natfu_ticket/events_2027/batnhay/poster-18f28da3fcc059.webp', 'natfu_ticket/events_2027/batnhay/poster-18f28da3fcc059', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027213/natfu_ticket/events_2027/batnhay/banner-bf0be103c7c0a0.webp', 'natfu_ticket/events_2027/batnhay/banner-bf0be103c7c0a0', 'BANNER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027213/natfu_ticket/events_2027/batnhay/seat_map-9ba5bdca9de393.jpg', 'natfu_ticket/events_2027/batnhay/seat_map-9ba5bdca9de393', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'VẠCH BA – Vòng chung kết 16:00, 31/01/2027', '2027-01-31T16:00:00+07:00', '2027-01-31T20:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'Sát biên', 'Ghế sát đường biên bên phải sân, kèm khăn cổ vũ.', '#FF8552', 450000, 60, 4, '2026-12-18T10:00:00+07:00', '2027-01-31T15:30:00+07:00'),
+        (sid, 'Khán đài Tây', 'Khán đài dọc biên trái, nhìn ngang sân.', '#65B6EF', 240000, 160, 6, '2026-12-18T10:00:00+07:00', '2027-01-31T15:30:00+07:00'),
+        (sid, 'Khán đài Đông', 'Khán đài dọc biên phải, phía sau hàng ghế Sát biên.', '#A1D981', 240000, 160, 6, '2026-12-18T10:00:00+07:00', '2027-01-31T15:30:00+07:00'),
+        (sid, 'Khán đài Nam', 'Khán đài cuối sân, nhìn thẳng về phía bảng rổ.', '#F4CE62', 150000, 220, 8, '2026-12-18T10:00:00+07:00', '2027-01-31T15:30:00+07:00');
+
+    -- 4ll-In Performance Art
+    INSERT INTO accounts(email, password_hash, role, is_active, is_email_verified)
+        VALUES ('4llin.performance.art@natfu.test', '$2a$10$2vWiMYKt164bN0mO7K4P4er2zHCvCPle38lofwzJBKQAqAZ7E8dMe', 'ORGANIZER', TRUE, TRUE) RETURNING account_id INTO aid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (NULL, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027214/natfu_ticket/events_2027/4llin-performance-art/avatar-1d834135bd425b.png', 'natfu_ticket/events_2027/4llin-performance-art/avatar-1d834135bd425b', 'AVATAR') RETURNING image_id INTO img;
+    INSERT INTO users(account_id, full_name, phone, avatar_image_id)
+        VALUES (aid, '4ll-In Performance Art', '0769601016', img) RETURNING user_id INTO uid;
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Renaissance Riverside Hotel Saigon', '8–15 Tôn Đức Thắng, Quận 1, TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 120) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='stage' AND is_active),
+                'GÁNH SHOW — PHIÊN BẢN ĐẶC BIỆT: CHUYỆN SÀI GÒN KỂ BẰNG VŨ ĐIỆU & ÂM NHẠC THỰC CẢNH', 'ganh-show-phien-ban-dac-biet-chuyen-sai-gon-ke-bang-vu-dieu-am-nhac-thuc-canh', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027215/natfu_ticket/events_2027/4llin-performance-art/poster-5b4b7c88fc16b3.webp',
+                '2026-12-28T16:00:00+07:00', '2026-12-28T21:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027215/natfu_ticket/events_2027/4llin-performance-art/introduction-68a6b2199f3e1b.jpg', 'natfu_ticket/events_2027/4llin-performance-art/introduction-68a6b2199f3e1b', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027215/natfu_ticket/events_2027/4llin-performance-art/poster-5b4b7c88fc16b3.webp', 'natfu_ticket/events_2027/4llin-performance-art/poster-5b4b7c88fc16b3', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027215/natfu_ticket/events_2027/4llin-performance-art/banner-37155e45edd6bd.webp', 'natfu_ticket/events_2027/4llin-performance-art/banner-37155e45edd6bd', 'BANNER');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'Gánh Show – Suất chiều, 16:00 ngày 28/12/2026', '2026-12-28T16:00:00+07:00', '2026-12-28T17:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'GÓC BẾN THÀNH (VVIP)', 'Vé xem một suất Gánh Show hạng VVIP tại Góc Bến Thành. Kèm cocktail Lady Triệu, không bao gồm bữa tối.', '#D79B28', 999000, 24, 10, '2026-12-01T10:00:00+07:00', '2026-12-28T15:30:00+07:00'),
+        (sid, 'GÓC TÂN ĐỊNH (VIP)', 'Vé xem một suất Gánh Show hạng VIP tại Góc Tân Định. Kèm cocktail Lady Triệu, không bao gồm bữa tối.', '#B76B34', 899000, 36, 10, '2026-12-01T10:00:00+07:00', '2026-12-28T15:30:00+07:00'),
+        (sid, 'GÓC CHỢ LỚN (STANDARD)', 'Vé xem một suất Gánh Show hạng Standard tại Góc Chợ Lớn. Kèm cocktail Lady Triệu, không bao gồm bữa tối.', '#83694D', 799000, 60, 10, '2026-12-01T10:00:00+07:00', '2026-12-28T15:30:00+07:00');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'Gánh Show – Suất tối, 20:00 ngày 28/12/2026', '2026-12-28T20:00:00+07:00', '2026-12-28T21:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'GÓC BẾN THÀNH (VVIP)', 'Vé xem một suất Gánh Show hạng VVIP tại Góc Bến Thành. Kèm cocktail Lady Triệu, không bao gồm bữa tối.', '#D79B28', 999000, 24, 10, '2026-12-01T10:00:00+07:00', '2026-12-28T19:30:00+07:00'),
+        (sid, 'GÓC TÂN ĐỊNH (VIP)', 'Vé xem một suất Gánh Show hạng VIP tại Góc Tân Định. Kèm cocktail Lady Triệu, không bao gồm bữa tối.', '#B76B34', 899000, 36, 10, '2026-12-01T10:00:00+07:00', '2026-12-28T19:30:00+07:00'),
+        (sid, 'GÓC CHỢ LỚN (STANDARD)', 'Vé xem một suất Gánh Show hạng Standard tại Góc Chợ Lớn. Kèm cocktail Lady Triệu, không bao gồm bữa tối.', '#83694D', 799000, 60, 10, '2026-12-01T10:00:00+07:00', '2026-12-28T19:30:00+07:00');
+
+    -- VIETTEL
+    INSERT INTO accounts(email, password_hash, role, is_active, is_email_verified)
+        VALUES ('viettel@natfu.test', '$2a$10$z/OwG0mwiKRIOgXfW7TscOO/jMM1UkjN4YF0oTjDUWzEzZPZboflG', 'ORGANIZER', TRUE, TRUE) RETURNING account_id INTO aid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (NULL, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027215/natfu_ticket/events_2027/viettel/avatar-ad8e3f25f5991f.png', 'natfu_ticket/events_2027/viettel/avatar-ad8e3f25f5991f', 'AVATAR') RETURNING image_id INTO img;
+    INSERT INTO users(account_id, full_name, phone, avatar_image_id)
+        VALUES (aid, 'VIETTEL', NULL, img) RETURNING user_id INTO uid;
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Sân Vận Động Quốc Gia Mỹ Đình', '1 Lê Đức Thọ, Phường Từ Liêm, Thành phố Hà Nội', 'Hà Nội', 20000) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='music' AND is_active),
+                'SAO NHẬP NGŨ FESTIVAL & CONCERT - DAY 4', 'sao-nhap-ngu-festival-concert-day-4', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027216/natfu_ticket/events_2027/viettel/poster-47e67e2d22043b.webp',
+                '2027-01-02T19:30:00+07:00', '2027-01-02T22:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027216/natfu_ticket/events_2027/viettel/introduction-e874734a864dc3.jpg', 'natfu_ticket/events_2027/viettel/introduction-e874734a864dc3', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027216/natfu_ticket/events_2027/viettel/poster-47e67e2d22043b.webp', 'natfu_ticket/events_2027/viettel/poster-47e67e2d22043b', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027216/natfu_ticket/events_2027/viettel/seat_map-333b109224b7a0.jpg', 'natfu_ticket/events_2027/viettel/seat_map-333b109224b7a0', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'Sao Nhập Ngũ Concert - Day 4 – Hà Nội, 02/01/2027', '2027-01-02T19:30:00+07:00', '2027-01-02T22:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'KỶ LUẬT THÉP - GA 1A', 'Vé đứng ở cánh trái sát sân khấu chính, bên ngoài FZ 1A.', '#0228F1', 800000, 750, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 1B', 'Vé đứng ở cánh phải sát sân khấu chính, bên ngoài FZ 1B.', '#0228F1', 800000, 750, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 2A', 'Vé đứng ở cánh trái, giữa GA 1A và GA 3A, cạnh FZ 2A.', '#02ED39', 800000, 800, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 2B', 'Vé đứng ở cánh phải, giữa GA 1B và GA 3B, cạnh FZ 2B.', '#02ED39', 800000, 800, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 3A', 'Vé đứng ở cánh trái, sau GA 2A và bên ngoài GA 4A.', '#E70174', 800000, 750, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 3B', 'Vé đứng ở cánh phải, sau GA 2B và bên ngoài GA 4B.', '#E70174', 800000, 750, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 4A', 'Vé đứng ở phía trái trục giữa, ngay sau FZ 2A.', '#FA3A02', 800000, 1100, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KỶ LUẬT THÉP - GA 4B', 'Vé đứng ở phía phải trục giữa, ngay sau FZ 2B.', '#FA3A02', 800000, 1100, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'BÔNG HỒNG THÉP - FZ 2A', 'Vé đứng ở bên trái phần sân khấu hình ngôi sao, trước GA 4A.', '#FB8A03', 1500000, 1000, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'BÔNG HỒNG THÉP - FZ 2B', 'Vé đứng ở bên phải phần sân khấu hình ngôi sao, trước GA 4B.', '#FB8A03', 1500000, 1000, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'BÔNG HỒNG THÉP - FZ 1A', 'Vé đứng ở gần sân khấu chính, bên trái đường nối ra ngôi sao.', '#B78F02', 2000000, 600, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'BÔNG HỒNG THÉP - FZ 1B', 'Vé đứng ở gần sân khấu chính, bên phải đường nối ra ngôi sao.', '#B78F02', 2000000, 600, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KHÔNG KHOAN NHƯỢNG - CAT 3', 'Vé ngồi ở khán đài vòng cung phía sau, đối diện sân khấu.', '#4E87F1', 800000, 4000, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KHI TỔ QUỐC GỌI TÊN - CAT 2A', 'Vé ngồi ở khán đài cánh trái, bên ngoài CAT 1A.', '#B487D9', 2000000, 1450, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'KHI TỔ QUỐC GỌI TÊN - CAT 2B', 'Vé ngồi ở khán đài cánh phải, bên ngoài CAT 1B.', '#B487D9', 2000000, 1450, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'BƯỚC CHÂN THẦN TỐC - CAT 1A', 'Vé ngồi ở khán đài phía trái, giữa CAT 2A và VIP.', '#04C38D', 4000000, 1150, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'BƯỚC CHÂN THẦN TỐC - CAT 1B', 'Vé ngồi ở khán đài phía phải, giữa CAT 2B và VIP.', '#04C38D', 4000000, 1150, 10, '2026-12-09T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'GÓT HỒNG TRÊN LỬA ĐẠN - VIP', 'Vé ngồi ở chính giữa khán đài, nằm giữa CAT 1A và CAT 1B.', '#F68D99', 6000000, 500, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'THỬ THÁCH BẢN LĨNH - V.VIP A', 'Vé ngồi ở khán đài phía trái, sau CAT 1A và trước CAT 3.', '#3608F8', 10000000, 120, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'THỬ THÁCH BẢN LĨNH - V.VIP B', 'Vé ngồi ở khán đài phía phải, sau CAT 1B và trước CAT 3.', '#3608F8', 10000000, 120, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00'),
+        (sid, 'TỔ QUỐC NƠI ĐẦU SÓNG - SVIP', 'Vé ngồi ở trung tâm khán đài, trên trục thẳng với sân khấu hình ngôi sao.', '#EF0101', 15000000, 60, 10, '2026-12-26T11:11:00+07:00', '2027-01-02T18:30:00+07:00');
+
+    -- ĐAN MUSIC
+    INSERT INTO accounts(email, password_hash, role, is_active, is_email_verified)
+        VALUES ('dan.music@natfu.test', '$2a$10$nOa1BWPxNsvXgeneD2gLSeoHomBh7iS9uehPyPzC28uSvbfS2dxzi', 'ORGANIZER', TRUE, TRUE) RETURNING account_id INTO aid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (NULL, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027216/natfu_ticket/events_2027/dan-music/avatar-2512513f6341d6.png', 'natfu_ticket/events_2027/dan-music/avatar-2512513f6341d6', 'AVATAR') RETURNING image_id INTO img;
+    INSERT INTO users(account_id, full_name, phone, avatar_image_id)
+        VALUES (aid, 'ĐAN MUSIC', '0918891212', img) RETURNING user_id INTO uid;
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('ĐAN MUSIC', '12Bis Nguyễn Huệ, Phường Sài Gòn, TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 314) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='music' AND is_active),
+                'ĐINH MÙI chạm mặt TÂN MÙI', 'dinh-mui-cham-mat-tan-mui', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027217/natfu_ticket/events_2027/dan-music/poster-b906e93687adb0.webp',
+                '2027-01-23T20:30:00+07:00', '2027-01-23T23:30:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027218/natfu_ticket/events_2027/dan-music/introduction-a1f918922c3c4c.jpg', 'natfu_ticket/events_2027/dan-music/introduction-a1f918922c3c4c', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027217/natfu_ticket/events_2027/dan-music/poster-b906e93687adb0.webp', 'natfu_ticket/events_2027/dan-music/poster-b906e93687adb0', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027217/natfu_ticket/events_2027/dan-music/banner-136fbf789c7e04.webp', 'natfu_ticket/events_2027/dan-music/banner-136fbf789c7e04', 'BANNER');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'Đinh Mùi chạm mặt Tân Mùi – Trúc Nhân, 20:30 ngày 23/01/2027', '2027-01-23T20:30:00+07:00', '2027-01-23T23:30:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'SUPER VIP', 'Ghế ở ba hàng A, B và C chính giữa, gần sân khấu nhất.', '#F1BE4F', 3000000, 66, 10, '2026-12-20T10:00:00+07:00', '2027-01-23T19:30:00+07:00'),
+        (sid, 'VIP', 'Ghế ở hai hàng D và E chính giữa, ngay sau SUPER VIP.', '#DF2033', 2800000, 54, 10, '2026-12-20T10:00:00+07:00', '2027-01-23T19:30:00+07:00'),
+        (sid, 'NGUYỄN HUỆ', 'Ghế ở hai hàng F và G phía sau VIP, đối diện sân khấu.', '#F5E3BE', 2500000, 63, 10, '2026-12-20T10:00:00+07:00', '2027-01-23T19:30:00+07:00'),
+        (sid, 'LÊ LỢI', 'Ghế ở các dãy xếp chéo bên phải sân khấu, từ C1 đến C8.', '#DD833A', 2000000, 35, 10, '2026-12-20T10:00:00+07:00', '2027-01-23T19:30:00+07:00'),
+        (sid, 'ĐỒNG KHỞI', 'Ghế theo cụm ở hai bên và dọc mép phòng diễn.', '#8EBB6F', 1500000, 64, 10, '2026-12-20T10:00:00+07:00', '2027-01-23T19:30:00+07:00'),
+        (sid, 'HÀM NGHI', 'Ghế ở bốn dãy B1 đến B4 gần quầy bar bên trái.', '#4EBDCB', 800000, 32, 10, '2026-12-20T10:00:00+07:00', '2027-01-23T19:30:00+07:00');
+
+    -- Anh Dũng Media & Entertaiment
+    INSERT INTO accounts(email, password_hash, role, is_active, is_email_verified)
+        VALUES ('anh.dung.media@natfu.test', '$2a$10$0c1foWSAkJPSQMeM5TkLMOB74/CA5NR2rZPvRyMsDYpYzG77eAAsm', 'ORGANIZER', TRUE, TRUE) RETURNING account_id INTO aid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (NULL, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027217/natfu_ticket/events_2027/anh-dung-media/avatar-dac51a0739e41c.png', 'natfu_ticket/events_2027/anh-dung-media/avatar-dac51a0739e41c', 'AVATAR') RETURNING image_id INTO img;
+    INSERT INTO users(account_id, full_name, phone, avatar_image_id)
+        VALUES (aid, 'Anh Dũng Media & Entertaiment', NULL, img) RETURNING user_id INTO uid;
+    INSERT INTO venues(name, address, city, capacity)
+        VALUES ('Đường Đua F1 - Khu Liên Hợp Thể Thao Mỹ Đình', 'Số 2 Lê Quang Đạo, Phường Từ Liêm, Thành phố Hà Nội', 'Hà Nội', 8000) RETURNING venue_id INTO vid;
+    INSERT INTO events(organizer_id, category_id, title, slug, thumbnail_url, start_date, end_date, status)
+        VALUES (uid, (SELECT category_id FROM categories WHERE slug='music' AND is_active),
+                'ĐÊM NHẠC - THÁNG NĂM RỰC RỠ', 'dem-nhac-thang-nam-ruc-ro', 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027218/natfu_ticket/events_2027/anh-dung-media/poster-0a18d7691ce482.webp',
+                '2027-01-16T19:30:00+07:00', '2027-01-16T22:00:00+07:00', 'PUBLISHED') RETURNING event_id INTO eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027218/natfu_ticket/events_2027/anh-dung-media/introduction-1f8ae39e4383b4.jpg', 'natfu_ticket/events_2027/anh-dung-media/introduction-1f8ae39e4383b4', 'INTRODUCTION') RETURNING image_id INTO img;
+    UPDATE events SET description_image_id=img WHERE event_id=eid;
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027218/natfu_ticket/events_2027/anh-dung-media/poster-0a18d7691ce482.webp', 'natfu_ticket/events_2027/anh-dung-media/poster-0a18d7691ce482', 'POSTER');
+    INSERT INTO images(event_id, image_url, image_public_id, type)
+        VALUES (eid, 'https://res.cloudinary.com/pgexetgv/image/upload/v1798027219/natfu_ticket/events_2027/anh-dung-media/seat_map-803fdf62205d8a.jpg', 'natfu_ticket/events_2027/anh-dung-media/seat_map-803fdf62205d8a', 'SEAT_MAP');
+    INSERT INTO shows(event_id, venue_id, show_name, start_time, end_time, status)
+        VALUES (eid, vid, 'Đêm nhạc Tháng Năm Rực Rỡ – Hà Nội, 16/01/2027', '2027-01-16T19:30:00+07:00', '2027-01-16T22:00:00+07:00', 'SCHEDULED') RETURNING show_id INTO sid;
+    INSERT INTO ticket_types(show_id, name, description, color_code, price, total_quantity, max_per_order, sale_start_at, sale_end_at) VALUES
+        (sid, 'SVIP 1', 'Vé khu giữa, hàng trước bên trái, gần sân khấu.', '#FFE249', 6000000, 320, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'SVIP 2', 'Vé khu giữa, hàng trước bên phải, gần sân khấu.', '#FFE249', 6000000, 320, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'SVIP 3', 'Vé khu giữa, ngay sau SVIP 1 và trước VIP 1.', '#FFE249', 6000000, 320, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'SVIP 4', 'Vé khu giữa, ngay sau SVIP 2 và trước VIP 2.', '#FFE249', 6000000, 320, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'VIP 1', 'Vé khu giữa, sau SVIP 3 và bên trái VIP 2.', '#FF8A2A', 5000000, 400, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'VIP 2', 'Vé khu giữa, sau SVIP 4 và bên phải VIP 1.', '#FF8A2A', 5000000, 400, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'VIP 3', 'Vé bên trái SVIP 1, phía trước VIP 5.', '#FF8A2A', 5000000, 200, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'VIP 4', 'Vé bên phải SVIP 2, phía trước VIP 6.', '#FF8A2A', 5000000, 200, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'VIP 5', 'Vé bên trái SVIP 3, ngay sau VIP 3.', '#FF8A2A', 5000000, 200, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'VIP 6', 'Vé bên phải SVIP 4, ngay sau VIP 4.', '#FF8A2A', 5000000, 200, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'DELUXE 1', 'Vé cánh trái, cạnh VIP 1 và trước lối đi ngang.', '#7B227C', 4000000, 440, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'DELUXE 2', 'Vé cánh phải, cạnh VIP 2 và trước lối đi ngang.', '#7B227C', 4000000, 440, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'DELUXE 3', 'Vé ngoài cùng cánh trái, cạnh VIP 3 và trước DELUXE 5.', '#7B227C', 4000000, 220, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'DELUXE 4', 'Vé ngoài cùng cánh phải, cạnh VIP 4 và trước DELUXE 6.', '#7B227C', 4000000, 220, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'DELUXE 5', 'Vé ngoài cùng cánh trái, cạnh VIP 5 và sau DELUXE 3.', '#7B227C', 4000000, 220, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'DELUXE 6', 'Vé ngoài cùng cánh phải, cạnh VIP 6 và sau DELUXE 4.', '#7B227C', 4000000, 220, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 1 - 1', 'Vé khu giữa bên trái, ngay sau lối đi ngang và trước CAT 1 - 3.', '#2CD6B1', 2500000, 400, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 1 - 2', 'Vé khu giữa bên phải, ngay sau lối đi ngang và trước CAT 1 - 4.', '#2CD6B1', 2500000, 400, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 1 - 3', 'Vé khu giữa bên trái, sau CAT 1 - 1 và gần FOH.', '#2CD6B1', 2500000, 400, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 1 - 4', 'Vé khu giữa bên phải, sau CAT 1 - 2 và gần FOH.', '#2CD6B1', 2500000, 400, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 2 - 1', 'Vé cánh trái, cạnh CAT 1 - 1 và ngay sau lối đi ngang.', '#3B8CFF', 1500000, 440, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 2 - 2', 'Vé cánh phải, cạnh CAT 1 - 2 và ngay sau lối đi ngang.', '#3B8CFF', 1500000, 440, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 2 - 3', 'Vé cánh trái, cạnh CAT 1 - 3 và sau CAT 2 - 1.', '#3B8CFF', 1500000, 440, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00'),
+        (sid, 'CAT 2 - 4', 'Vé cánh phải, cạnh CAT 1 - 4 và sau CAT 2 - 2.', '#3B8CFF', 1500000, 440, 4, '2026-12-22T11:00:00+07:00', '2027-01-16T18:30:00+07:00');
+
+    IF (SELECT count(*) FROM events WHERE status='PUBLISHED') <> 9
+       OR (SELECT count(*) FROM accounts WHERE role='ORGANIZER') <> 6
+       OR (SELECT count(*) FROM shows) <> 12
+       OR (SELECT count(*) FROM ticket_types) <> 86
+       OR (SELECT sum(total_quantity) FROM ticket_types) <> 40250
+       OR EXISTS (SELECT 1 FROM shows s JOIN venues v USING (venue_id)
+                  JOIN ticket_types t USING (show_id)
+                  GROUP BY s.show_id, v.capacity HAVING sum(t.total_quantity) <> v.capacity)
+       OR (SELECT count(*) FROM events e JOIN users u ON e.organizer_id=u.user_id
+           JOIN accounts a USING (account_id) WHERE a.email='organizer@natfu.test') <> 4 THEN
+        RAISE EXCEPTION 'Dữ liệu nạp không khớp với danh sách sự kiện.';
+    END IF;
+END $load$;
 
 COMMIT;

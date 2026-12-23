@@ -45,7 +45,7 @@ public class HeroBannerServiceImpl implements HeroBannerService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc sự kiện không hợp lệ.");
         }
         return AdminPageResponse.from(hero.upcoming(query.strip(), PageRequest.of(page, size))
-                .map(item -> usableCover(item.imageUrl()) ? item
+                .map(item -> usableHeroImage(item.imageUrl()) ? item
                         : new HeroEventResponse(item.eventId(), item.title(), null, item.nextShow())));
     }
 
@@ -75,8 +75,8 @@ public class HeroBannerServiceImpl implements HeroBannerService {
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sự kiện."));
         HeroEventResponse upcoming = hero.upcoming(eventId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.CONFLICT, "Sự kiện đã đổi trạng thái hoặc không còn suất sắp diễn."));
-        if (!usableCover(upcoming.imageUrl())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sự kiện chưa có ảnh bìa hợp lệ.");
+        if (!usableHeroImage(upcoming.imageUrl())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sự kiện chưa có banner hoặc ảnh bìa hợp lệ.");
         }
         String eventLink = HeroBannerRepository.LINK_PREFIX + eventId + "&slug=";
         String link = eventLink
@@ -122,7 +122,7 @@ public class HeroBannerServiceImpl implements HeroBannerService {
         homepageCache.invalidateAfterCommit(HomepageCacheService.Section.BANNERS);
     }
 
-    private boolean usableCover(String url) {
+    private boolean usableHeroImage(String url) {
         if (url == null || url.isBlank()) return false;
         try {
             java.net.URI uri = java.net.URI.create(url);
