@@ -18,7 +18,15 @@ public class HeroBannerRepository {
     // A working event details link also identifies the selection in the existing banners table.
     public static final String LINK_PREFIX = "/chi-tiet-su-kien?heroEvent=";
     private static final String UPCOMING = """
-            SELECT e.event_id, e.title, e.thumbnail_url AS image_url, MIN(s.start_time) AS next_show
+            SELECT e.event_id, e.title,
+                   COALESCE(
+                       (SELECT i.image_url FROM images i
+                        WHERE i.event_id = e.event_id AND i.type = 'BANNER'
+                          AND i.image_url ~* '^https://[^/@[:space:]]+/[^[:space:]]+$'
+                        ORDER BY i.image_id DESC LIMIT 1),
+                       e.thumbnail_url
+                   ) AS image_url,
+                   MIN(s.start_time) AS next_show
             FROM events e JOIN shows s ON s.event_id = e.event_id
             WHERE e.status = 'PUBLISHED' AND s.status = 'SCHEDULED' AND s.start_time > CURRENT_TIMESTAMP
             GROUP BY e.event_id
@@ -48,24 +56,25 @@ public class HeroBannerRepository {
 
     public List<HeroSelectionResponse> selected() {
         return jdbc.sql("WITH upcoming AS (" + UPCOMING + ") SELECT b.banner_id AS id, e.event_id, "
-                        + "b.title, b.image_url, (u.event_id IS NOT NULL) AS visible " + SELECTIONS
+                        + "b.title, COALESCE(u.image_url, b.image_url) AS image_url, "
+                        + "(u.event_id IS NOT NULL) AS visible " + SELECTIONS
                         + " ORDER BY b.sort_order, b.banner_id")
                 .param("prefix", LINK_PREFIX).query(HeroSelectionResponse.class).list();
     }
 
     public List<PublicBannerResponse> visible() {
         return jdbc.sql("WITH upcoming AS (" + UPCOMING + ") SELECT b.banner_id AS id, b.title, "
-                        + "b.image_url, b.target_url " + SELECTIONS
+                        + "u.image_url, b.target_url " + SELECTIONS
                         + " AND u.event_id IS NOT NULL ORDER BY b.sort_order, b.banner_id")
                 .param("prefix", LINK_PREFIX).query(PublicBannerResponse.class).list();
     }
 
     // Fall back to the nearest published event without creating a saved selection.
     public List<PublicBannerResponse> fallback() {
-        return jdbc.sql("SELECT e.event_id AS id, e.title, e.thumbnail_url AS image_url, "
+        return jdbc.sql("SELECT u.event_id AS id, u.title, u.image_url, "
                         + "concat('/chi-tiet-su-kien?slug=', e.slug) AS target_url "
                         + "FROM (" + UPCOMING + ") u JOIN events e ON e.event_id = u.event_id "
-                        + "WHERE e.thumbnail_url ~ '^https://[^/@[:space:]]+/' "
+                        + "WHERE u.image_url ~* '^https://[^/@[:space:]]+/' "
                         + "ORDER BY u.next_show, e.event_id LIMIT 1")
                 .query(PublicBannerResponse.class).list();
     }
