@@ -952,6 +952,55 @@ VALUES (?,?,100,100,now(),now()+interval '1 day') RETURNING ticket_type_id
     }
 
     @Test
+    void revenueFiltersDemoAndCountsFeesOncePerOrder() throws Exception {
+        long eventId = event();
+        long show = reportShow(eventId);
+        long demo = booking("CONFIRMED"), live = booking("CONFIRMED");
+        addTicket(demo, show, 2);
+        addTicket(demo, show, 1);
+        addTicket(live, show, 4);
+        long paymentId = payment(demo, "SUCCESS", 300, "2003-04-01T10:00:00Z");
+        jdbc.update("UPDATE payments SET transaction_code=? WHERE payment_id=?", "DEMO-" + suffix, paymentId);
+        jdbc.update("UPDATE bookings SET platform_fee_amount=15 WHERE booking_id=?", demo);
+        jdbc.update("""
+                INSERT INTO payouts(event_id,payout_code,total_revenue,platform_fee,net_amount,status,created_at)
+                VALUES (?,?,300,15,285,'PENDING','2003-04-01T12:00:00Z')
+                """, eventId, "PO-" + suffix);
+        mvc.perform(admin(get("/api/admin/revenue")).param("source", "demo")
+                        .param("from", "2003-04-01").param("to", "2003-04-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedPlatformFees").value(15))
+                .andExpect(jsonPath("$.settlements.length()").value(1));
+        payment(live, "SUCCESS", 400, "2003-04-01T10:00:00Z");
+        for (String source : java.util.List.of("demo", "live", "all")) {
+            int count = source.equals("demo") ? 3 : source.equals("live") ? 4 : 7;
+            mvc.perform(admin(get("/api/admin/revenue")).param("source", source)
+                            .param("from", "2003-04-01").param("to", "2003-04-01"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.recordedPlatformFees").value(source.equals("all") ? 15 : 0))
+                    .andExpect(jsonPath("$.settlements.length()").value(source.equals("all") ? 1 : 0))
+                    .andExpect(jsonPath("$.ticketsSold").value(count))
+                    .andExpect(jsonPath("$.netSales").value(count * 100))
+                    .andExpect(jsonPath("$.eventReconciliations[0].totalTickets").value(300))
+                    .andExpect(jsonPath("$.eventReconciliations[0].mixedSources").value(!source.equals("all")));
+        }
+        mvc.perform(admin(get("/api/admin/revenue")).param("source", "demo")
+                        .param("from", "2003-04-01").param("to", "2003-04-01"))
+                .andExpect(jsonPath("$.estimatedPlatformFees").value(15));
+        for (String type : java.util.List.of("summary_by_event", "transaction_details")) {
+            String csv = mvc.perform(admin(get("/api/admin/revenue/export")).param("source", "demo")
+                            .param("from", "2003-04-01").param("to", "2003-04-01").param("type", type))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertEquals(2, csv.lines().count());
+            assertTrue(csv.contains("300.00"));
+            assertFalse(csv.contains("400.00"));
+        }
+        mvc.perform(admin(get("/api/admin/revenue")).param("source", "invalid"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void revenueCountsPaymentsOnceAndUsesVietnamDayBoundary() throws Exception {
         long paid = booking("CONFIRMED"), refunded = booking("REFUNDED");
         payment(paid, "SUCCESS", 100000, "2001-01-01T17:00:00Z");

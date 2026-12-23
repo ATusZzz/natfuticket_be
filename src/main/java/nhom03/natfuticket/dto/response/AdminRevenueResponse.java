@@ -22,7 +22,9 @@ public record AdminRevenueResponse(
         List<PaymentMethod> paymentMethods,
         List<EventReconciliation> eventReconciliations,
         List<Period> weekly,
-        List<Period> monthly) {
+        List<Period> monthly,
+        String source,
+        BigDecimal estimatedPlatformFees) {
     public record Daily(
             String day,
             BigDecimal grossAmount,
@@ -55,7 +57,10 @@ public record AdminRevenueResponse(
             BigDecimal platformRevenue,
             BigDecimal paidToOrganizer,
             BigDecimal pendingPayout,
-            String status) {}
+            String status,
+            long totalTickets,
+            BigDecimal estimatedPlatformFee,
+            boolean mixedSources) {}
 
     public record Settlement(
             Long id,

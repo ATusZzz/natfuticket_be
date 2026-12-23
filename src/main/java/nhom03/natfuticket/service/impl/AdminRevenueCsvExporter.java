@@ -57,7 +57,9 @@ final class AdminRevenueCsvExporter {
                 "Tên sự kiện",
                 "Nhà tổ chức",
                 "Số vé đã bán",
+                "Tổng vé mở bán",
                 "Doanh thu còn lại",
+                "Phí dự kiến",
                 "Phí nền tảng",
                 "Đã chuyển Organizer",
                 "Chênh lệch trong kỳ",
@@ -68,10 +70,12 @@ final class AdminRevenueCsvExporter {
                     row.eventName(),
                     row.organizerName(),
                     row.ticketsSold(),
+                    row.totalTickets(),
                     row.netGmv(),
-                    row.platformRevenue(),
-                    row.paidToOrganizer(),
-                    row.pendingPayout(),
+                    row.estimatedPlatformFee(),
+                    row.mixedSources() ? "" : row.platformRevenue(),
+                    row.mixedSources() ? "" : row.paidToOrganizer(),
+                    row.mixedSources() ? "" : row.pendingPayout(),
                     row.status());
         }
         return csv.output.toByteArray();
