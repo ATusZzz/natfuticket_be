@@ -49,6 +49,7 @@ class HomepageCacheServiceTests {
                         "test:home",
                         Duration.ofMinutes(5),
                         Duration.ofSeconds(30),
+                        Duration.ofMinutes(30),
                         Duration.ofSeconds(2)),
                 transactions);
     }
@@ -91,6 +92,7 @@ class HomepageCacheServiceTests {
         var disabled = create(false);
         try {
             assertEquals(List.of(), disabled.banners(List::of));
+            assertEquals(List.of(), disabled.categories(List::of));
             disabled.publicationChanged();
             verifyNoInteractions(redis);
         } finally {
@@ -101,6 +103,7 @@ class HomepageCacheServiceTests {
     @Test
     void redisFailureDoesNotHideDatabaseErrorsOrRetryOnEveryRequest() {
         when(redis.opsForValue()).thenThrow(new IllegalStateException("offline"));
+        assertEquals(List.of(), cache.categories(List::of));
         assertEquals(List.of(), cache.banners(List::of));
         var failure = new IllegalArgumentException("db");
         assertSame(
