@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import nhom03.natfuticket.dto.response.PublicBannerResponse;
+import nhom03.natfuticket.entity.Category;
+import nhom03.natfuticket.repository.CategoryRepository;
 import nhom03.natfuticket.service.HomepageCacheService;
 import nhom03.natfuticket.service.HomepageCacheService.Section;
 
@@ -47,11 +49,13 @@ import java.util.concurrent.TimeUnit;
 @AutoConfigureMockMvc
 class HomepageCacheIntegrationTests {
     private static final String PREFIX = "test:home:" + UUID.randomUUID();
+    private static final String CATEGORIES = PREFIX + ":categories";
     private static final String BANNER = PREFIX + ":banners";
     private static final String FEATURED = PREFIX + ":featured";
     private static final String UPCOMING = PREFIX + ":upcoming";
     private static final String HERO = "/api/banners?source=events";
     private static final String EVENTS = "/api/events?upcoming=true&bookable=true&page=0&size=4";
+    @Autowired CategoryRepository categories;
     @Autowired MockMvc mvc;
     @Autowired StringRedisTemplate redis;
     @Autowired HomepageCacheService cache;
@@ -64,7 +68,7 @@ class HomepageCacheIntegrationTests {
 
     @AfterEach
     void clean() {
-        redis.delete(List.of(BANNER, FEATURED, UPCOMING, PREFIX + ":otp"));
+        redis.delete(List.of(BANNER, FEATURED, UPCOMING, CATEGORIES, PREFIX + ":otp"));
     }
 
     private String read(String url) throws Exception {
@@ -73,6 +77,50 @@ class HomepageCacheIntegrationTests {
                 .andReturn()
                 .getResponse()
                 .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void categoriesUseOwnKeyAndReloadAfterCommittedChanges() throws Exception {
+        String url = "/api/categories";
+        String original = read(url);
+        long ttl = redis.getExpire(CATEGORIES, TimeUnit.SECONDS);
+        assertTrue(ttl > 0 && ttl <= 1800);
+        assertEquals(original, read(url));
+        cache.categories(() -> fail("unexpected category query"));
+        cache.publicationChanged();
+        assertTrue(redis.hasKey(CATEGORIES));
+        redis.opsForValue().set(CATEGORIES, "[{}]");
+        assertEquals(original, read(url));
+        assertEquals(original, redis.opsForValue().get(CATEGORIES));
+
+        String slug = "qa-" + UUID.randomUUID();
+        Category item = new Category();
+        item.setName("Cache test");
+        item.setSlug(slug);
+        redis.opsForValue().set(BANNER, "[]");
+        categories.saveAndFlush(item);
+        try {
+            assertFalse(redis.hasKey(CATEGORIES));
+            assertTrue(read(url).contains(slug));
+            tx.executeWithoutResult(s -> {
+                var managed = categories.findById(item.getCategoryId()).orElseThrow();
+                managed.setIsActive(false);
+                categories.flush();
+                assertTrue(redis.hasKey(CATEGORIES));
+                s.setRollbackOnly();
+            });
+            assertTrue(redis.hasKey(CATEGORIES));
+            item.setName("Updated " + slug);
+            categories.saveAndFlush(item);
+            assertTrue(read(url).contains(item.getName()));
+            item.setIsActive(false);
+            categories.saveAndFlush(item);
+            assertEquals(original, read(url));
+        } finally {
+            categories.deleteById(item.getCategoryId());
+        }
+        assertFalse(redis.hasKey(CATEGORIES));
+        assertTrue(redis.hasKey(BANNER));
     }
 
     @Test

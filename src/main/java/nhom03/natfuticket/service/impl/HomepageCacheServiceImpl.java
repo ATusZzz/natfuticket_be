@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import nhom03.natfuticket.config.HomepageCacheProperties;
 import nhom03.natfuticket.dto.request.EventSearchRequest;
+import nhom03.natfuticket.dto.response.CategoryResponse;
 import nhom03.natfuticket.dto.response.EventSearchResponse;
 import nhom03.natfuticket.dto.response.PublicBannerResponse;
 import nhom03.natfuticket.logging.TransactionLog;
@@ -39,6 +40,8 @@ import java.util.function.Supplier;
 @EnableConfigurationProperties(HomepageCacheProperties.class)
 public class HomepageCacheServiceImpl implements HomepageCacheService {
     private static final TypeReference<List<PublicBannerResponse>> BANNERS =
+            new TypeReference<>() {};
+    private static final TypeReference<List<CategoryResponse>> CATEGORIES =
             new TypeReference<>() {};
     private static final TypeReference<EventSearchResponse> EVENTS = new TypeReference<>() {};
     // The short-lived placeholder is also the write token. DEL revokes a fill already in flight.
@@ -89,6 +92,11 @@ public class HomepageCacheServiceImpl implements HomepageCacheService {
 
     private <T> Supplier<T> readOnly(Supplier<T> load) {
         return () -> reads.execute(status -> load.get());
+    }
+
+    @Override
+    public List<CategoryResponse> categories(Supplier<List<CategoryResponse>> load) {
+        return cached(Section.CATEGORIES, settings.categoryTtl(), CATEGORIES, readOnly(load));
     }
 
     @Override
@@ -164,7 +172,7 @@ public class HomepageCacheServiceImpl implements HomepageCacheService {
             if (value.startsWith(LOADING)) return load.get();
             try {
                 T decoded = json.readValue(value, type);
-                if (valid(decoded)) return decoded;
+                if (valid(section, decoded)) return decoded;
             } catch (RuntimeException invalid) {
                 log.warn("Invalid homepage cache entry for {}", section);
             }
@@ -198,7 +206,19 @@ public class HomepageCacheServiceImpl implements HomepageCacheService {
                 1, limit - ThreadLocalRandom.current().nextLong(1 + Math.max(0, limit / 20)));
     }
 
-    private boolean valid(Object decoded) {
+    private boolean valid(Section section, Object decoded) {
+        if (section == Section.CATEGORIES) {
+            return decoded instanceof List<?> categories
+                    && categories.stream()
+                            .allMatch(
+                                    item ->
+                                            item instanceof CategoryResponse category
+                                                    && category.categoryId() != null
+                                                    && category.name() != null
+                                                    && !category.name().isBlank()
+                                                    && category.slug() != null
+                                                    && !category.slug().isBlank());
+        }
         if (decoded instanceof EventSearchResponse page) {
             return page.page() == 0
                     && page.size() == 4

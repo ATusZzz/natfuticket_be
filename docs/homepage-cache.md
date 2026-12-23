@@ -1,9 +1,10 @@
 # Cache Redis cho trang chủ NATFU Ticket
 
-PostgreSQL vẫn là nguồn dữ liệu chính. Service chỉ lưu DTO công khai của ba truy vấn sau bằng StringRedisTemplate hiện có. Các bộ lọc khác và dữ liệu tài khoản không dùng cache này.
+PostgreSQL vẫn là nguồn dữ liệu chính. Service chỉ lưu DTO công khai của bốn truy vấn sau bằng StringRedisTemplate hiện có. Các bộ lọc khác và dữ liệu tài khoản không dùng cache này.
 
 | GET | Hậu tố khóa | TTL tối đa mặc định |
 | --- | --- | --- |
+| `/api/categories` | `categories` | 30 phút |
 | `/api/banners?source=events` | `banners` | 5 phút |
 | `/api/events?featured=true&upcoming=true&bookable=true&page=0&size=4` | `featured` | 30 giây |
 | `/api/events?upcoming=true&bookable=true&page=0&size=4` | `upcoming` | 30 giây |
@@ -13,8 +14,11 @@ PostgreSQL vẫn là nguồn dữ liệu chính. Service chỉ lưu DTO công kh
 | Thao tác thành công | Khóa bị xóa sau khi commit |
 | --- | --- |
 | Admin chọn, gỡ, sắp xếp banner | banners |
-| Duyệt xuất bản hoặc hủy sự kiện đã xuất bản | Cả ba |
+| Duyệt xuất bản hoặc hủy sự kiện đã xuất bản | banners, featured, upcoming |
+| Thêm, đổi tên, đổi slug, ẩn, hiện hoặc xóa danh mục qua JPA | categories |
 | Loại vé chuyển từ còn sang hết hoặc ngược lại | featured, upcoming |
+
+`CategoryCacheListener` theo dõi thay đổi từng entity. SQL trực tiếp và cập nhật hàng loạt bỏ qua callback của JPA. Khi dùng truy vấn ghi hàng loạt trong ứng dụng, gọi `invalidateAfterCommit(Section.CATEGORIES)` trong transaction. Nếu sửa ngoài ứng dụng, danh mục có thể còn cũ đến khi hết TTL. Việc tạo và sửa sự kiện vẫn kiểm tra trạng thái danh mục trực tiếp trong DB.
 
 Rollback giữ nguyên cache. Khi bổ sung luồng ghi làm thay đổi dữ liệu công khai, gọi `HomepageCacheService.invalidateAfterCommit` trong transaction ghi và chọn đúng nhóm khóa. Khi kiểm tra vé lúc đặt, vẫn dùng nghiệp vụ giữ vé hiện có.
 
@@ -25,6 +29,7 @@ Khi chưa có dữ liệu, một request giữ khóa tạm tối đa 3 giây. C�
 - `HOMEPAGE_CACHE_ENABLED=true`. Đặt thành `false` và khởi động lại BE để bỏ qua cache trang chủ. Khi bật lại ngay sau khi thay đổi dữ liệu, dùng prefix mới hoặc chờ khóa cũ hết hạn.
 - `HOMEPAGE_CACHE_PREFIX=natfu:home:v1`. Ví dụ khóa đầy đủ là `natfu:home:v1:banners`. Dùng prefix riêng cho mỗi môi trường nếu dùng chung Redis. Các máy BE phục vụ cùng dữ liệu cần dùng chung prefix và Redis.
 - `HOMEPAGE_CACHE_BANNER_TTL=5m`, `HOMEPAGE_CACHE_EVENT_TTL=30s`. Thay đổi theo thời gian như mở bán, hết hạn banner hoặc sửa trực tiếp bằng SQL có thể chỉ hiển thị khi hết TTL.
+- `HOMEPAGE_CACHE_CATEGORY_TTL=30m` áp dụng cho mọi nơi gọi `GET /api/categories`. Đặt `0s` để bỏ qua cache danh mục.
 - `HOMEPAGE_CACHE_TIMEOUT=200ms` giới hạn thời gian chờ mỗi thao tác cache. Khi Redis lỗi hoặc quá hạn, BE đọc DB và tạm bỏ qua cache 5 giây. Nếu xóa thất bại, máy BE đó thử xóa lại trước khi dùng khóa. Máy khác có thể thấy dữ liệu cũ đến khi khóa bị xóa hoặc hết TTL. Cơ chế dự phòng này chỉ áp dụng cho cache trang chủ.
 
 ## Kiểm tra cục bộ

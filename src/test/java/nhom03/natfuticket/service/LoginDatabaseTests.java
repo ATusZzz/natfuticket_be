@@ -12,13 +12,16 @@ import nhom03.natfuticket.repository.AccountRepository;
 import nhom03.natfuticket.security.JwtService;
 import nhom03.natfuticket.service.impl.AuthServiceImpl;
 import org.hibernate.SessionFactory;
+import org.hibernate.cfg.ManagedBeanSettings;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.context.annotation.*;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.*;
+import org.springframework.orm.jpa.hibernate.SpringBeanContainer;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -409,7 +412,8 @@ class LoginDatabaseTests {
         }
 
         @Bean
-        LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
+        LocalContainerEntityManagerFactoryBean entityManagerFactory(
+                DataSource dataSource, ConfigurableListableBeanFactory beanFactory) {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
             factory.setPackagesToScan("nhom03.natfuticket.entity");
@@ -420,6 +424,8 @@ class LoginDatabaseTests {
             properties.setProperty("hibernate.physical_naming_strategy",
                     "org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl");
             factory.setJpaProperties(properties);
+            // Let Spring inject entity listener dependencies as it does in the application.
+            factory.getJpaPropertyMap().put(ManagedBeanSettings.BEAN_CONTAINER, new SpringBeanContainer(beanFactory));
             return factory;
         }
 

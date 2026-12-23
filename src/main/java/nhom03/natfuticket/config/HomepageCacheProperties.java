@@ -11,4 +11,5 @@ public record HomepageCacheProperties(
         @DefaultValue("natfu:home:v1") String prefix,
         @DefaultValue("5m") Duration bannerTtl,
         @DefaultValue("30s") Duration eventTtl,
+        @DefaultValue("30m") Duration categoryTtl,
         @DefaultValue("200ms") Duration timeout) {}
