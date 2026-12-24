@@ -6,6 +6,7 @@
 -- ORGANIZER   viettel@natfu.test                  VIETTEL
 -- ORGANIZER   dan.music@natfu.test                ĐAN MUSIC
 -- ORGANIZER   4llin.performance.art@natfu.test    4ll-In Performance Art
+-- CUSTOMER    user@natfu.test   | Natfu@123 | Nguyễn Minh Anh, 4 sự kiện, nhiều hạng vé, 1 đơn hủy
 
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
@@ -866,5 +867,215 @@ BEGIN
         RAISE EXCEPTION 'Dữ liệu nạp không khớp với danh sách sự kiện.';
     END IF;
 END $load$;
+
+-- Dữ liệu mua vé giả lập tại 19:30 ngày 23/12/2026, giờ Việt Nam.
+-- Nạp cùng giao dịch với sự kiện. Không thay thế lịch sử mua đang có.
+DO $purchases$
+DECLARE
+    cutoff CONSTANT timestamptz := '2026-12-23 19:30+07';
+    fee numeric;
+BEGIN
+    IF current_setting('natfu.skip_demo', true) = 'on'
+       OR EXISTS (SELECT 1 FROM bookings)
+       OR EXISTS (SELECT 1 FROM accounts WHERE role='CUSTOMER')
+       OR NOT EXISTS (SELECT 1 FROM events WHERE slug='ct-music-fest-concert-2027-ben-tre')
+       OR (SELECT count(*) FROM events) <> 9 THEN
+        RETURN;
+    END IF;
+    SELECT platform_fee_percent INTO STRICT fee FROM system_settings WHERE settings_id=1;
+
+    -- Số đơn thành công và số vé từng suất. Minh Anh mua bốn suất đánh dấu TRUE.
+    CREATE TEMP TABLE demo_plan ON COMMIT DROP AS
+    WITH plan(pos,slug,performance,orders,qty,featured) AS (VALUES
+        (1,'sao-nhap-ngu-festival-concert-day-4',1,570,1300,true),
+        (2,'ct-music-fest-concert-2027-ben-tre',1,340,750,true),
+        (3,'dem-nhac-thang-nam-ruc-ro',1,200,420,true),
+        (4,'ganh-show-phien-ban-dac-biet-chuyen-sai-gon-ke-bang-vu-dieu-am-nhac-thuc-canh',1,38,80,false),
+        (5,'ganh-show-phien-ban-dac-biet-chuyen-sai-gon-ke-bang-vu-dieu-am-nhac-thuc-canh',2,47,100,true),
+        (6,'dinh-mui-cham-mat-tan-mui',1,70,140,false),
+        (7,'vach-ba-cup-bong-ro-duong-pho-3-3',1,85,170,false),
+        (8,'ca-voi-bay-kich-roi-anh-sang',1,36,80,false),
+        (9,'ca-voi-bay-kich-roi-anh-sang',2,44,100,false),
+        (10,'hoi-bep-lua-le-hoi-am-thuc-ven-song',1,50,120,false),
+        (11,'in-nang-workshop-in-tranh-khac-go',1,10,20,false),
+        (12,'in-nang-workshop-in-tranh-khac-go',2,10,20,false)
+    ), performances AS (
+        SELECT e.slug, s.show_id, row_number() OVER (PARTITION BY e.event_id ORDER BY s.start_time) AS performance
+        FROM events e JOIN shows s USING(event_id)
+        WHERE e.status='PUBLISHED' AND s.status='SCHEDULED'
+    )
+    SELECT p.*,s.show_id FROM plan p JOIN performances s USING(slug,performance);
+    IF (SELECT count(*) FROM demo_plan) <> 12
+       OR EXISTS (SELECT 1 FROM ticket_types WHERE sold_quantity<>0 OR reserved_quantity<>0) THEN
+        RAISE EXCEPTION 'Suất diễn hoặc tồn kho khác bộ mẫu, dừng nạp đơn.';
+    END IF;
+
+    CREATE TEMP TABLE demo_customers ON COMMIT DROP AS
+    SELECT n, CASE WHEN n=1 THEN 'user@natfu.test' ELSE 'customer'||lpad(n::text,4,'0')||'@natfu.test' END email,
+        CASE WHEN n=1 THEN 'Nguyễn Minh Anh' ELSE
+            (ARRAY['Nguyễn','Trần','Lê','Phạm','Hoàng','Vũ','Đặng','Bùi','Đỗ','Hồ','Phan','Võ','Đinh','Dương','Trương','Mai','Cao','Huỳnh','Đào','Lý'])[(n*13)%20+1]
+            ||' '||(ARRAY['Minh','Thanh','Ngọc','Hoài','Quang','Bảo','Hải','Gia','Khánh','Anh'])[(n/20)%10+1]
+            ||' '||(ARRAY['An','Bình','Thư','Hân','Huy','Linh','Phúc','Khang','Trang','Duy','Tú','Lam','Hà','Nhi','Vy','Long','Tâm','Nam','Quân','Chi'])[(n/200+n*7)%20+1]
+        END full_name,
+        '0908'||lpad((100000+n*773%900000)::text,6,'0') phone,
+        date '1983-01-01'+(n*571%8800) dob,
+        timestamptz '2026-11-30 09:00+07' - (n*211%125000)*interval '1 minute' registered
+    FROM generate_series(1,1000) n;
+
+    INSERT INTO accounts(email,password_hash,role,is_active,is_email_verified,created_at,updated_at)
+    SELECT email,'$2a$10$oJrnvmThilrrMVNQftXizuvuM2/qMIVaODcUHGB2nSTXEGX2ygKhu','CUSTOMER',true,true,registered,registered
+    FROM demo_customers ORDER BY n;
+    INSERT INTO users(account_id,full_name,phone,date_of_birth,created_at,updated_at)
+    SELECT a.account_id,c.full_name,c.phone,c.dob,c.registered,c.registered
+    FROM demo_customers c JOIN accounts a USING(email) ORDER BY c.n;
+
+    -- Chia đơn 1–4 vé, giữ tổng vé từng suất. 999 khách còn lại đều có đơn thành công.
+    CREATE TEMP TABLE demo_orders ON COMMIT DROP AS
+    WITH sizes AS (
+        SELECT p.*,j, p.featured AND j=1 AS sample,
+            CASE WHEN j%4=2 AND j<orders THEN 1 WHEN j%4=3 THEN 3 ELSE 2 END
+            + CASE WHEN j<=qty-2*orders THEN 1 ELSE 0 END AS units
+        FROM demo_plan p CROSS JOIN LATERAL generate_series(1,orders) j
+    ), numbered AS (
+        SELECT *, row_number() OVER (PARTITION BY sample ORDER BY pos,j) AS k,
+            row_number() OVER (ORDER BY pos,j)::int AS id,
+            sum(units) OVER (PARTITION BY pos ORDER BY j) AS last_unit
+        FROM sizes
+    ), buyers AS (
+        SELECT id,pos,show_id,units,last_unit,'CONFIRMED' AS state,
+            CASE WHEN sample THEN 1
+                 ELSE 2+((CASE WHEN k<=999 THEN k-1 WHEN k<=1397 THEN k-1000 ELSE k-1398 END)*317%999)::int
+            END AS customer
+        FROM numbered
+    )
+    SELECT * FROM buyers
+    UNION ALL
+    SELECT 1500+i,b.pos,b.show_id,1+i%2,NULL,
+        CASE WHEN i<=90 THEN 'CANCELLED' WHEN i<=130 THEN 'FAILED' ELSE 'REFUNDED' END,
+        CASE WHEN i=1 THEN 1 ELSE 2+(i*149%999) END
+    FROM generate_series(1,150) i JOIN buyers b ON b.id=1+(i*431%1500);
+
+    -- Lấy vé theo tỷ trọng sức chứa. Xếp các vé cùng hạng cạnh nhau, cho phép đơn nhiều hạng.
+    CREATE TEMP TABLE demo_lines ON COMMIT DROP AS
+    WITH available AS (
+        SELECT p.pos,p.qty,t.ticket_type_id,t.total_quantity
+        FROM demo_plan p JOIN ticket_types t USING(show_id)
+        WHERE t.sale_start_at<=cutoff-interval '2 hours' AND t.sale_end_at>cutoff
+    ), ranked AS (
+        SELECT a.*,i,row_number() OVER (PARTITION BY pos ORDER BY i::numeric/total_quantity,ticket_type_id) AS priority
+        FROM available a CROSS JOIN LATERAL generate_series(1,total_quantity) i
+    ), seats AS (
+        SELECT pos,ticket_type_id,row_number() OVER (PARTITION BY pos ORDER BY (i=1) DESC,ticket_type_id,i) AS seq
+        FROM ranked WHERE priority<=qty
+    ), lines AS (
+        SELECT o.id,s.ticket_type_id,count(*)::int AS quantity
+        FROM demo_orders o JOIN seats s ON s.pos=o.pos AND s.seq>o.last_unit-o.units AND s.seq<=o.last_unit
+        GROUP BY o.id,s.ticket_type_id
+        UNION ALL
+        SELECT o.id,s.ticket_type_id,o.units
+        FROM demo_orders o JOIN demo_plan p USING(pos)
+        JOIN seats s ON s.pos=o.pos AND s.seq=1+o.id%p.qty WHERE o.state<>'CONFIRMED'
+    )
+    SELECT l.*,t.price,t.sale_start_at,t.sale_end_at,t.max_per_order FROM lines l JOIN ticket_types t USING(ticket_type_id);
+
+    -- Chọn giờ mua trong khung 08–22 giờ. Các đơn của cùng khách cách nhau ít nhất 15 phút.
+    CREATE TEMP TABLE demo_sales ON COMMIT DROP AS
+    WITH totals AS (
+        SELECT id,sum(quantity*price) AS subtotal,max(sale_start_at) AS opens FROM demo_lines GROUP BY id
+    ), slots AS (
+        SELECT o.*,t.subtotal,t.opens, row_number() OVER (PARTITION BY customer ORDER BY id)-1 AS slot
+        FROM demo_orders o JOIN totals t USING(id)
+    )
+    SELECT x.*,u.user_id,c.full_name,c.email,c.phone,
+        'NATFU'||upper(replace(gen_random_uuid()::text,'-','')) AS code,
+        'NATFUDEMO'||lpad(x.id::text,6,'0') AS paycode,
+        CASE WHEN x.customer=1 THEN
+            CASE WHEN x.state='CANCELLED' THEN timestamptz '2026-12-10 13:42+07'
+                 WHEN x.pos=1 THEN timestamptz '2026-12-13 20:15+07'
+                 WHEN x.pos=2 THEN timestamptz '2026-12-17 18:38+07'
+                 WHEN x.pos=3 THEN timestamptz '2026-12-22 11:52+07'
+                 WHEN x.pos=5 THEN timestamptz '2026-12-21 20:00+07' END
+        ELSE h.at_time+x.slot*interval '15 minutes' END AS bought,
+        round(x.subtotal*fee/100) AS charge
+    FROM slots x JOIN demo_customers c ON c.n=x.customer JOIN accounts a USING(email) JOIN users u USING(account_id)
+    CROSS JOIN LATERAL (
+        SELECT dt AS at_time FROM generate_series(date_trunc('hour',x.opens),cutoff-interval '1 hour',interval '1 hour') dt
+        WHERE dt>=x.opens AND extract(hour FROM dt AT TIME ZONE 'Asia/Ho_Chi_Minh') BETWEEN 8 AND 22
+        ORDER BY md5(x.id::text||dt::text) LIMIT 1
+    ) h;
+
+    IF (SELECT count(*) FROM demo_sales)<>1650
+       OR EXISTS (SELECT 1 FROM (SELECT bought,lag(bought) OVER (PARTITION BY customer ORDER BY bought) AS prev
+                                 FROM demo_sales) history WHERE bought<prev+interval '15 minutes')
+       OR EXISTS (SELECT 1 FROM demo_sales s JOIN demo_lines l USING(id)
+                  WHERE l.quantity>l.max_per_order OR s.bought NOT BETWEEN l.sale_start_at AND l.sale_end_at
+                     OR s.bought+interval '15 minutes'>cutoff)
+       OR EXISTS (SELECT 1 FROM demo_plan p LEFT JOIN demo_sales s ON s.pos=p.pos AND s.state='CONFIRMED'
+                  LEFT JOIN demo_lines l ON l.id=s.id GROUP BY p.pos,p.orders,p.qty
+                  HAVING count(DISTINCT s.id)<>p.orders OR sum(l.quantity)<>p.qty) THEN
+        RAISE EXCEPTION 'Phân bổ đơn hoặc thời gian bán không hợp lệ.';
+    END IF;
+
+    INSERT INTO bookings(user_id,booking_code,payment_code,contact_name,contact_email,contact_phone,
+        booking_date,expires_at,status,subtotal,platform_fee_percent,platform_fee_amount,total_amount,
+        cancel_reason,cancelled_at,email_status,email_sent_at)
+    SELECT user_id,code,paycode,full_name,email,phone,bought,bought+interval '15 minutes',
+        CASE WHEN state='FAILED' THEN 'CANCELLED' ELSE state END,subtotal,fee,charge,subtotal+charge,
+        CASE WHEN state='FAILED' OR (state='CANCELLED' AND id%2=0) THEN 'HOLD_EXPIRED'
+             WHEN state IN ('CANCELLED','REFUNDED') THEN 'USER_CANCELLED' END,
+        CASE WHEN state='FAILED' OR (state='CANCELLED' AND id%2=0) THEN bought+interval '15 minutes'
+             WHEN state='CANCELLED' THEN bought+interval '4 minutes'
+             WHEN state='REFUNDED' THEN bought+interval '8 minutes' END,
+        CASE WHEN state='CONFIRMED' THEN 'SENT' ELSE 'SKIPPED' END,
+        CASE WHEN state='CONFIRMED' THEN bought+(2+id%6)*interval '1 minute' END
+    FROM demo_sales ORDER BY bought;
+
+    INSERT INTO booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal)
+    SELECT b.booking_id,l.ticket_type_id,l.quantity,l.price,l.quantity*l.price
+    FROM demo_sales s JOIN demo_lines l USING(id) JOIN bookings b ON b.booking_code=s.code;
+
+    INSERT INTO payments(booking_id,transaction_code,gateway_transaction_id,payment_method,amount,status,payment_time,gateway_response)
+    SELECT b.booking_id,'DEMO-TXN-'||s.id,'DEMO-BANK-'||s.id,'SEPAY',b.total_amount,
+        CASE WHEN s.state='FAILED' THEN 'FAILED' ELSE 'SUCCESS' END,
+        s.bought+(1+s.id%6)*interval '1 minute','{"demo":true}'
+    FROM demo_sales s JOIN bookings b ON b.booking_code=s.code WHERE s.state<>'CANCELLED';
+
+    INSERT INTO payment_receipts(provider,provider_transaction_id,payment_code,amount,paid_at,status,raw_payload,
+        received_at,booking_id,payment_id)
+    SELECT p.payment_method,p.gateway_transaction_id,b.payment_code,p.amount,p.payment_time,
+        CASE WHEN b.status='REFUNDED' THEN 'REFUNDED' ELSE 'CONFIRMED' END,
+        '{"demo":true}',p.payment_time,b.booking_id,p.payment_id
+    FROM payments p JOIN bookings b USING(booking_id) JOIN demo_sales s ON s.code=b.booking_code
+    WHERE p.status='SUCCESS';
+
+    INSERT INTO refunds(receipt_id,business_key,amount,reason,idempotency_key,gateway_refund_id,status,
+        attempt_count,created_at,completed_at)
+    SELECT r.receipt_id,'DEMO-'||s.id,r.amount,'USER_CANCELLED','DEMO-REF-'||s.id,
+        'DEMO-RF-'||s.id,'SUCCEEDED',1,b.cancelled_at,b.cancelled_at+interval '3 minutes'
+    FROM payment_receipts r JOIN bookings b USING(booking_id) JOIN demo_sales s ON s.code=b.booking_code
+    WHERE s.state='REFUNDED';
+
+    INSERT INTO tickets(booking_detail_id,ticket_type_id,show_id,ticket_code,issued_index,status,
+        holder_name,holder_email,holder_phone,qr_token_hash)
+    SELECT d.booking_detail_id,d.ticket_type_id,s.show_id,'NFT'||upper(replace(gen_random_uuid()::text,'-','')),
+        i,'VALID',s.full_name,s.email,s.phone,encode(sha256(uuid_send(gen_random_uuid())),'hex')
+    FROM demo_sales s JOIN bookings b ON b.booking_code=s.code JOIN booking_details d USING(booking_id)
+    CROSS JOIN LATERAL generate_series(1,d.quantity) i WHERE b.status='CONFIRMED';
+
+    UPDATE ticket_types t SET sold_quantity=q.sold
+    FROM (SELECT ticket_type_id,count(*) AS sold FROM tickets WHERE status='VALID' GROUP BY ticket_type_id) q
+    WHERE t.ticket_type_id=q.ticket_type_id;
+
+    IF (SELECT count(DISTINCT user_id) FROM bookings WHERE status='CONFIRMED')<>1000
+       OR (SELECT count(*) FROM bookings WHERE status='CONFIRMED')<>1500
+       OR (SELECT count(*) FROM tickets)<>3300 OR (SELECT sum(sold_quantity) FROM ticket_types)<>3300
+       OR (SELECT count(*) FROM refunds)<>20 OR (SELECT count(*) FROM payments WHERE status='FAILED')<>40
+       OR (SELECT count(*) FROM bookings WHERE status='CANCELLED')<>130
+       OR (SELECT count(*) FROM bookings WHERE contact_email='user@natfu.test' AND status='CANCELLED')<>1
+       OR (SELECT count(DISTINCT sh.event_id) FROM tickets t JOIN shows sh USING(show_id)
+           WHERE t.holder_email='user@natfu.test')<>4 THEN
+        RAISE EXCEPTION 'Sai tổng khách, đơn, vé hoặc giao dịch giả lập.';
+    END IF;
+END $purchases$;
 
 COMMIT;
