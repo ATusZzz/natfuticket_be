@@ -1,12 +1,12 @@
 -- NATFUTICKET | Tài khoản đăng nhập mẫu
 -- ADMIN       admin@natfu.test
--- ORGANIZER   organizer@natfu.test                Tán Sắc Lab (4 sự kiện giả lập)
+-- ORGANIZER   organizer@natfu.test                Tán Sắc Lab (4 sự kiện gốc + Sóng Ngầm và Nếp Giấy)
 -- ORGANIZER   ct.music.entertainment@natfu.test   CT MUSIC ENTERTAINMENT
 -- ORGANIZER   anh.dung.media@natfu.test           Anh Dũng Media & Entertaiment
 -- ORGANIZER   viettel@natfu.test                  VIETTEL
 -- ORGANIZER   dan.music@natfu.test                ĐAN MUSIC
 -- ORGANIZER   4llin.performance.art@natfu.test    4ll-In Performance Art
--- CUSTOMER    user@natfu.test   | Natfu@123 | Nguyễn Minh Anh, 4 sự kiện, nhiều hạng vé, 1 đơn hủy
+-- CUSTOMER    user@natfu.test   | Natfu@123 | Nguyễn Minh Anh, 6 sự kiện, nhiều hạng vé, 1 đơn hủy
 
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
@@ -1076,6 +1076,127 @@ BEGIN
            WHERE t.holder_email='user@natfu.test')<>4 THEN
         RAISE EXCEPTION 'Sai tổng khách, đơn, vé hoặc giao dịch giả lập.';
     END IF;
+    PERFORM set_config('natfu.add_gate_payout_demo','on',true);
 END $purchases$;
+
+-- Hai sự kiện kiểm thử cho Tán Sắc Lab. Chỉ chạy sau khi nạp bộ mẫu hoặc khi bật riêng khối này.
+DO $demo_gate_payout$
+DECLARE
+    org bigint;
+    customer record;
+    ev record;
+    kind record;
+    vid bigint;
+    eid bigint;
+    sid bigint;
+    bid bigint;
+    tid bigint;
+    did bigint;
+    pid bigint;
+    fee numeric;
+    amount numeric;
+    charge numeric;
+    booked timestamptz;
+    closed boolean;
+BEGIN
+    IF current_setting('natfu.skip_demo', true) = 'on'
+       OR current_setting('natfu.add_gate_payout_demo', true) IS DISTINCT FROM 'on' THEN
+        RETURN;
+    END IF;
+    SELECT u.user_id INTO STRICT org FROM users u JOIN accounts a USING(account_id)
+        WHERE a.email='organizer@natfu.test' AND a.role='ORGANIZER' AND a.is_active;
+    SELECT u.user_id,u.full_name,u.phone,a.email INTO STRICT customer FROM users u JOIN accounts a USING(account_id)
+        WHERE a.email='user@natfu.test' AND a.role='CUSTOMER' AND a.is_active;
+    SELECT platform_fee_percent INTO STRICT fee FROM system_settings WHERE settings_id=1;
+
+    FOR ev IN SELECT * FROM (VALUES
+        ('song-ngam', 'SÓNG NGẦM – Triển lãm âm thanh và ánh sáng', 'exhibition', 'Không gian nghệ thuật Giao Thoa',
+         '28 đường Bến Mây, phường An Khánh, TP.HCM', 'TP.HCM', 140, 'Ca trải nghiệm',
+         timestamptz '2026-12-29 00:00+07', timestamptz '2026-12-29 23:59+07',
+         'DEMO26SN', 1400000),
+        ('nep-giay', 'NẾP GIẤY – Workshop gấp giấy nghệ thuật', 'workshop', 'Xưởng giấy Mái Hiên',
+         '16 ngõ Sắc Lá, phường Tây Hồ, Hà Nội', 'Hà Nội', 24, 'Lớp gấp hạc',
+         timestamptz '2026-12-28 14:00+07', timestamptz '2026-12-28 17:00+07',
+         'DEMO26NG', 1580000)
+    ) AS e(slug,title,category,venue,address,city,capacity,performance,starts,ends,code,subtotal)
+    LOOP
+        IF EXISTS (SELECT 1 FROM events WHERE slug=ev.slug) THEN CONTINUE; END IF;
+        closed := ev.ends <= now();
+        booked := ev.starts - interval '1 day';
+        amount := ev.subtotal;
+        charge := round(amount*fee/100);
+        INSERT INTO venues(name,address,city,capacity)
+            VALUES(ev.venue,ev.address,ev.city,ev.capacity) RETURNING venue_id INTO vid;
+        INSERT INTO events(organizer_id,category_id,title,slug,start_date,end_date,status,created_at,payment_info_reminder_status)
+            VALUES(org,(SELECT category_id FROM categories WHERE slug=ev.category AND is_active),
+                   ev.title,ev.slug,ev.starts,ev.ends,CASE WHEN closed THEN 'COMPLETED' ELSE 'PUBLISHED' END,
+                   '2026-12-19 08:00+07','SKIPPED') RETURNING event_id INTO eid;
+        INSERT INTO images(event_id,type,image_public_id,image_url)
+        SELECT eid,i.kind,i.public_id,i.url FROM (VALUES
+            ('song-ngam','BANNER','natfu_ticket/demo2026/song-ngam/banner-c0a66fdfe03f',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483098/natfu_ticket/demo2026/song-ngam/banner-c0a66fdfe03f.webp'),
+            ('song-ngam','SEAT_MAP','natfu_ticket/demo2026/song-ngam/seat_map-427238ac9091',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483100/natfu_ticket/demo2026/song-ngam/seat_map-427238ac9091.jpg'),
+            ('song-ngam','INTRODUCTION','natfu_ticket/demo2026/song-ngam/introduction-5412c4b4f989',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483103/natfu_ticket/demo2026/song-ngam/introduction-5412c4b4f989.jpg'),
+            ('song-ngam','POSTER','natfu_ticket/demo2026/song-ngam/poster-1b45fbceba2f',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483105/natfu_ticket/demo2026/song-ngam/poster-1b45fbceba2f.webp'),
+            ('nep-giay','BANNER','natfu_ticket/demo2026/nep-giay/banner-87e4c2777d44',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483107/natfu_ticket/demo2026/nep-giay/banner-87e4c2777d44.webp'),
+            ('nep-giay','SEAT_MAP','natfu_ticket/demo2026/nep-giay/seat_map-d802581e734f',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483109/natfu_ticket/demo2026/nep-giay/seat_map-d802581e734f.jpg'),
+            ('nep-giay','INTRODUCTION','natfu_ticket/demo2026/nep-giay/introduction-f680c0b547d3',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483113/natfu_ticket/demo2026/nep-giay/introduction-f680c0b547d3.jpg'),
+            ('nep-giay','POSTER','natfu_ticket/demo2026/nep-giay/poster-f584ca4b4f41',
+             'https://res.cloudinary.com/pgexetgv/image/upload/v1798483115/natfu_ticket/demo2026/nep-giay/poster-f584ca4b4f41.webp')
+        ) AS i(slug,kind,public_id,url) WHERE i.slug=ev.slug;
+        UPDATE events SET description_image_id=(SELECT image_id FROM images WHERE event_id=eid AND type='INTRODUCTION'),
+                          thumbnail_url=(SELECT image_url FROM images WHERE event_id=eid AND type='POSTER')
+            WHERE event_id=eid;
+        INSERT INTO shows(event_id,venue_id,show_name,start_time,end_time,status)
+            VALUES(eid,vid,ev.performance,ev.starts,ev.ends,
+                   CASE WHEN closed THEN 'COMPLETED' WHEN ev.starts<=now() THEN 'ONGOING' ELSE 'SCHEDULED' END)
+            RETURNING show_id INTO sid;
+        INSERT INTO bookings(user_id,booking_code,payment_code,contact_name,contact_email,contact_phone,
+                             booking_date,expires_at,status,subtotal,platform_fee_percent,platform_fee_amount,total_amount,email_status)
+            VALUES(customer.user_id,ev.code,ev.code,customer.full_name,customer.email,customer.phone,
+                   booked,booked+interval '15 minutes','CONFIRMED',amount,fee,charge,amount+charge,'SKIPPED')
+            RETURNING booking_id INTO bid;
+        FOR kind IN SELECT * FROM (VALUES
+            ('song-ngam','Thủy Triều',150000,80,'#65F8D6','Dạo qua đường hầm ánh sáng và nghe âm thanh của sóng.'),
+            ('song-ngam','Hải Lưu',230000,40,'#87A2FF','Thêm trải nghiệm điều khiển dải sáng bằng chuyển động tay.'),
+            ('song-ngam','Biển Sâu',320000,20,'#FF9073','Trọn hành trình và một bản in đồ họa sóng cá nhân.'),
+            ('nep-giay','Mầm',180000,12,'#BA3325','Bộ giấy màu và hướng dẫn gấp hạc, lá và hoa.'),
+            ('nep-giay','Cánh',260000,8,'#EB8046','Thêm giấy thủ công và bộ dây treo hạc giấy.'),
+            ('nep-giay','Vòm',350000,4,'#5E947D','Thêm khung gỗ và hướng dẫn hoàn thiện tranh nổi.')
+        ) AS k(slug,label,price,qty,color,description) WHERE k.slug=ev.slug
+        LOOP
+            INSERT INTO ticket_types(show_id,name,description,color_code,price,total_quantity,sold_quantity,max_per_order,sale_start_at,sale_end_at)
+                VALUES(sid,kind.label,kind.description,kind.color,kind.price,kind.qty,2,4,
+                       '2026-12-20 08:00+07',ev.starts-interval '30 minutes') RETURNING ticket_type_id INTO tid;
+            INSERT INTO booking_details(booking_id,ticket_type_id,quantity,unit_price,subtotal)
+                VALUES(bid,tid,2,kind.price,2*kind.price) RETURNING booking_detail_id INTO did;
+            INSERT INTO tickets(booking_detail_id,ticket_type_id,show_id,ticket_code,issued_index,status,
+                                holder_name,holder_email,holder_phone,qr_token_hash,is_checked_in,check_in_time)
+            SELECT did,tid,sid,'NFT'||upper(replace(gen_random_uuid()::text,'-','')),n,
+                   CASE WHEN closed THEN 'USED' ELSE 'VALID' END,customer.full_name,customer.email,customer.phone,
+                   encode(sha256(uuid_send(gen_random_uuid())),'hex'),closed,
+                   CASE WHEN closed THEN ev.starts+n*interval '1 minute' END
+            FROM generate_series(1,2) n;
+        END LOOP;
+        INSERT INTO payments(booking_id,transaction_code,gateway_transaction_id,payment_method,amount,status,payment_time,gateway_response)
+            VALUES(bid,'TX-'||ev.code,'BANK-'||ev.code,'SEPAY',amount+charge,'SUCCESS',booked+interval '2 minutes','{"demo":true}')
+            RETURNING payment_id INTO pid;
+        INSERT INTO payment_receipts(provider,provider_transaction_id,payment_code,amount,paid_at,status,raw_payload,received_at,booking_id,payment_id)
+            VALUES('SEPAY','BANK-'||ev.code,ev.code,amount+charge,booked+interval '2 minutes','CONFIRMED',
+                   '{"demo":true}',booked+interval '2 minutes',bid,pid);
+        IF (SELECT count(*) FROM tickets WHERE show_id=sid)<>6
+           OR (SELECT sum(subtotal) FROM booking_details WHERE booking_id=bid)<>amount
+           OR (SELECT sum(total_quantity) FROM ticket_types WHERE show_id=sid)<>ev.capacity
+           OR (SELECT count(*) FROM images WHERE event_id=eid)<>4 THEN
+            RAISE EXCEPTION 'Dữ liệu kiểm thử không khớp: %',ev.slug;
+        END IF;
+    END LOOP;
+END $demo_gate_payout$;
 
 COMMIT;
