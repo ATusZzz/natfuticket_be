@@ -20,6 +20,7 @@ public record OrganizerEventResponse(
         BigDecimal revenue,
         int showCount,
         boolean canCheckIn,
+        Instant nextCheckInChangeAt,
         boolean canCancel,
         boolean canAccessPaymentInfo,
         boolean hasPaymentInfo,

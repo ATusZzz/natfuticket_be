@@ -3,6 +3,7 @@ package nhom03.natfuticket.service.impl;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import java.time.Instant;
+import nhom03.natfuticket.service.EventCompletionRules;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import nhom03.natfuticket.dto.request.CheckInRequest;
@@ -50,6 +51,7 @@ class OrganizerCheckInTests {
         event = new Event(); event.setEventId(11L); event.setTitle("Sự kiện"); event.setOrganizer(owner); event.setStartDate(Instant.now().minus(2, ChronoUnit.DAYS));
         event.setStatus(EventStatusEnum.PUBLISHED);
         Show show = new Show(); show.setShowId(33L); show.setShowName("Suất 1"); show.setEvent(event);
+        show.setStartTime(Instant.now().minusSeconds(3600));
         show.setEndTime(Instant.now().plusSeconds(3600));
         TicketType type = new TicketType(); type.setName("VIP");
         ticket = new Ticket(); ticket.setShow(show); ticket.setTicketType(type); ticket.setTicketCode("TICKET-1"); ticket.setHolderName("Người mua");
@@ -101,7 +103,9 @@ class OrganizerCheckInTests {
     void wrongEventOrShowAndPrematureCheckInAreRejected() {
         assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(new CheckInRequest(12L, 33L, "TICKET-1", null), 7L));
         assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(new CheckInRequest(11L, 34L, "TICKET-1", null), 7L));
-        event.setStartDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        ticket.getShow().setStartTime(Instant.now().plus(13, ChronoUnit.HOURS));
+        ticket.getShow().setEndTime(Instant.now().plus(15, ChronoUnit.HOURS));
+        assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(new CheckInRequest(11L, null, "TICKET-1", null), 7L));
         assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
         verify(tickets, never()).save(any());
     }
@@ -174,6 +178,21 @@ class OrganizerCheckInTests {
         event.setStatus(EventStatusEnum.COMPLETED);
         assertStatus(HttpStatus.CONFLICT, () -> service.checkIn(manual, 7L));
         verify(tickets, never()).save(any());
+    }
+
+    @Test
+    void midnightShowOpensAtNoonOnPreviousDayAndClosesAtEnd() {
+        Instant start = Instant.parse("2027-01-01T00:00:00+07:00");
+        Instant open = Instant.parse("2026-12-31T12:00:00+07:00");
+        Instant end = start.plusSeconds(3600);
+        var status = ShowStatusEnum.SCHEDULED;
+        assertEquals(open, EventCompletionRules.nextCheckInChange(status, start, end, open.minusNanos(1)));
+        assertFalse(EventCompletionRules.canScanShow(status, start, end, open.minusNanos(1)));
+        assertTrue(EventCompletionRules.canScanShow(status, start, end, open));
+        assertEquals(end, EventCompletionRules.nextCheckInChange(status, start, end, open));
+        assertTrue(EventCompletionRules.canScanShow(ShowStatusEnum.ONGOING, start, end, end.minusNanos(1)));
+        assertFalse(EventCompletionRules.canScanShow(status, start, end, end));
+        assertFalse(EventCompletionRules.canScanShow(status, null, end, open));
     }
 
     private static void assertStatus(HttpStatus expected, Runnable action) {

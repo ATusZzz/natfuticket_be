@@ -27,9 +27,21 @@ public final class EventCompletionRules {
                 && !now.isBefore(lastActiveShowEnd);
     }
 
-    public static boolean canScanShow(ShowStatusEnum status, Instant endTime, Instant now) {
-        return (status == ShowStatusEnum.SCHEDULED || status == ShowStatusEnum.ONGOING)
-                && endTime != null && now.isBefore(endTime);
+    private static final Duration CHECK_IN_LEAD = Duration.ofHours(12);
+
+    public static boolean canScanShow(ShowStatusEnum status, Instant startTime, Instant endTime, Instant now) {
+        return nextCheckInChange(status, startTime, endTime, now) != null
+                && !now.isBefore(startTime.minus(CHECK_IN_LEAD));
+    }
+
+    // The dashboard refreshes at the next opening or closing, even between shows.
+    public static Instant nextCheckInChange(ShowStatusEnum status, Instant startTime, Instant endTime, Instant now) {
+        if ((status != ShowStatusEnum.SCHEDULED && status != ShowStatusEnum.ONGOING)
+                || startTime == null || endTime == null || !startTime.isBefore(endTime) || !now.isBefore(endTime)) {
+            return null;
+        }
+        Instant opensAt = startTime.minus(CHECK_IN_LEAD);
+        return now.isBefore(opensAt) ? opensAt : endTime;
     }
 
     public static boolean payoutLocked(PayoutStatusEnum status) {
