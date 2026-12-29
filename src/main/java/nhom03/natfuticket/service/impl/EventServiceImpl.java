@@ -297,7 +297,12 @@ public class EventServiceImpl implements EventService {
             PayoutStatusEnum payoutStatus = event.getPayoutStatus();
             boolean canCheckIn = event.getStatus() == EventStatusEnum.PUBLISHED
                     && eventShows.stream().anyMatch(show -> EventCompletionRules.canScanShow(
-                            show.getShowStatus(), show.getEndTime(), now));
+                            show.getShowStatus(), show.getStartTime(), show.getEndTime(), now));
+            Instant nextCheckInChangeAt = event.getStatus() == EventStatusEnum.PUBLISHED
+                    ? eventShows.stream().map(show -> EventCompletionRules.nextCheckInChange(
+                            show.getShowStatus(), show.getStartTime(), show.getEndTime(), now))
+                        .filter(java.util.Objects::nonNull).min(Instant::compareTo).orElse(null)
+                    : null;
             boolean canCancel = EventCompletionRules.canCancel(event.getStatus(), lastActiveShowEnd, payoutStatus, now);
             boolean canAccessPaymentInfo =
                     EventCompletionRules.hasEffectivelyEnded(event.getStatus(), lastActiveShowEnd, now);
@@ -320,6 +325,7 @@ public class EventServiceImpl implements EventService {
                     revenue,
                     eventShows.size(),
                     canCheckIn,
+                    nextCheckInChangeAt,
                     canCancel,
                     canAccessPaymentInfo,
                     hasPaymentInfo,

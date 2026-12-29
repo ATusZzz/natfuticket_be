@@ -26,6 +26,7 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
             SELECT s.event.eventId AS eventId,
                    s.showId AS showId,
                    s.status AS showStatus,
+                   s.startTime AS startTime,
                    s.endTime AS endTime,
                    v.name AS venueName,
                    v.city AS city,
@@ -49,6 +50,7 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
         Long getEventId();
         Long getShowId();
         ShowStatusEnum getShowStatus();
+        Instant getStartTime();
         Instant getEndTime();
         String getVenueName();
         String getCity();

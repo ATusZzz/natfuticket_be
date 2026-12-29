@@ -3,8 +3,6 @@ package nhom03.natfuticket.service.impl;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import nhom03.natfuticket.dto.request.CheckInRequest;
 import nhom03.natfuticket.dto.response.CheckInResponse;
@@ -26,7 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class CheckInServiceImpl implements CheckInService {
-    private static final ZoneId EVENT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final TicketRepository tickets;
     private final AccountRepository accounts;
     private final StaffEventService staffEvents;
@@ -62,11 +59,14 @@ public class CheckInServiceImpl implements CheckInService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sự kiện không mở soát vé.");
         }
         Instant now = Instant.now();
-        if (!EventCompletionRules.canScanShow(ticket.getShow().getStatus(), ticket.getShow().getEndTime(), now)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Suất diễn đã hủy hoặc đã kết thúc.");
+        var show = ticket.getShow();
+        if (!EventCompletionRules.canScanShow(show.getStatus(), show.getStartTime(), show.getEndTime(), now)) {
+            boolean upcoming = EventCompletionRules.nextCheckInChange(
+                    show.getStatus(), show.getStartTime(), show.getEndTime(), now) != null;
+            throw new ResponseStatusException(HttpStatus.CONFLICT, upcoming
+                    ? "Chỉ có thể soát vé từ 12 giờ trước khi suất diễn bắt đầu."
+                    : "Suất diễn đã hủy hoặc đã kết thúc.");
         }
-        if (event.getStartDate() != null && now.atZone(EVENT_ZONE).toLocalDate().isBefore(event.getStartDate().atZone(EVENT_ZONE).toLocalDate()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ có thể soát vé từ ngày diễn ra sự kiện.");
         if (Boolean.TRUE.equals(ticket.getIsCheckedIn()) || ticket.getStatus() == TicketStatusEnum.USED)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Vé này đã được check-in trước đó.");
         if (ticket.getStatus() != TicketStatusEnum.VALID)
