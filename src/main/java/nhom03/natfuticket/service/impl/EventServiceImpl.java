@@ -136,6 +136,7 @@ public class EventServiceImpl implements EventService {
         } else {
             validateShowTimes(request.shows());
         }
+        validateOrderLimit(request.shows());
 
         Venue venue = venueRepository.save(buildVenue(request));
 
@@ -202,6 +203,7 @@ public class EventServiceImpl implements EventService {
         } else {
             validateShowTimes(request.shows());
         }
+        validateOrderLimit(request.shows());
 
         // Bản nháp chưa phát sinh giao dịch nên có thể thay toàn bộ suất diễn, loại vé và ảnh.
         // Gỡ liên kết description_image_id trước khi xóa ảnh để không vi phạm khóa ngoại.
@@ -668,6 +670,24 @@ public class EventServiceImpl implements EventService {
     }
 
     // ─── Validation ──────────────────────────────────────────────────────────
+
+    private void validateOrderLimit(List<ShowRequest> shows) {
+        if (shows == null || shows.stream().noneMatch(s -> s.ticketTypes() != null && !s.ticketTypes().isEmpty())) return;
+        int limit = systemSettingsRepository.findSettingsRow()
+                .map(row -> row.getMaxTickets())
+                .filter(value -> value > 0)
+                .orElseThrow(() -> new IllegalStateException("Không đọc được giới hạn vé mỗi đơn của hệ thống."));
+        for (int i = 0; i < shows.size(); i++) {
+            var types = shows.get(i).ticketTypes();
+            if (types == null) continue;
+            for (TicketTypeRequest type : types) {
+                if (type.maxPerOrder() > limit) {
+                    throw new IllegalArgumentException("Suất diễn " + (i + 1) + ", loại vé " + type.name()
+                            + " vượt giới hạn hệ thống. Mỗi đơn được tối đa " + limit + " vé.");
+                }
+            }
+        }
+    }
 
     private void validateForSubmit(CreateEventRequest request) {
         List<String> errors = new ArrayList<>();
