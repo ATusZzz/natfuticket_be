@@ -29,6 +29,8 @@ import static org.mockito.Mockito.*;
 /** UC 21–22: creation, draft access, submission rules and optional map zones. */
 @ExtendWith(MockitoExtension.class)
 class OrganizerEventCreationTests {
+    @Mock SystemSettingsRepository settings;
+    @Mock BookingSettingsRow limits;
     @Mock EventRepository events;
     @Mock UserRepository users;
     @Mock CategoryRepository categories;
@@ -42,6 +44,8 @@ class OrganizerEventCreationTests {
 
     @BeforeEach
     void references() {
+        lenient().when(settings.findSettingsRow()).thenReturn(Optional.of(limits));
+        lenient().when(limits.getMaxTickets()).thenReturn(4);
         User owner = new User(); owner.setUserId(7L);
         lenient().when(users.findById(7L)).thenReturn(Optional.of(owner));
         lenient().when(categories.findByCategoryIdAndIsActiveTrue(1)).thenReturn(Optional.of(new Category()));
@@ -135,6 +139,24 @@ class OrganizerEventCreationTests {
         event.setStatus(EventStatusEnum.PENDING_REVIEW);
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> service.updateEvent(11L, request, 7L)).getStatusCode());
         verifyNoInteractions(venues, shows, tickets, images, categories);
+    }
+
+    @Test
+    void platformLimitAppliesToEveryShowOnCreateAndUpdate() {
+        User owner = new User(); owner.setUserId(7L);
+        Event event = new Event(); event.setOrganizer(owner); event.setStatus(EventStatusEnum.DRAFT);
+        when(events.findById(11L)).thenReturn(Optional.of(event));
+        var valid = ticket("A", 20, 4, start.minusSeconds(300), start.minusSeconds(60), null, null);
+        var over = ticket("B", 20, 5, start.minusSeconds(300), start.minusSeconds(60), null, null);
+        for (String status : List.of("DRAFT", "PENDING_REVIEW")) {
+            var data = request(status, "https://example.test/intro.png", "https://example.test/cover.png",
+                    null, List.of(show(List.of(valid)), show(List.of(valid, over))), 100);
+            var create = assertThrows(IllegalArgumentException.class, () -> service.createEvent(data, 7L));
+            assertTrue(create.getMessage().contains("tối đa 4 vé"), create.getMessage());
+            var update = assertThrows(IllegalArgumentException.class, () -> service.updateEvent(11L, data, 7L));
+            assertEquals(create.getMessage(), update.getMessage());
+        }
+        verifyNoInteractions(venues, shows, tickets, images);
     }
 
     private void stubWrites() {
